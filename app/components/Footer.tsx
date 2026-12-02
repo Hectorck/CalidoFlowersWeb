@@ -32,11 +32,11 @@ const IconLocation = () => (
 
 const socialLinks = [
   { href: "https://www.instagram.com/calidoflower/", label: "Instagram", Icon: IconInstagram },
-  { href: "https://wa.me/5930999369105", label: "WhatsApp", Icon: IconWhatsApp },
+  { href: "https://wa.me/5930979025033", label: "WhatsApp", Icon: IconWhatsApp },
 ];
 
-const WHATSAPP_NUMBER = "5930999369105"; // solo números, con código de país, sin '+' ni espacios
-const WHATSAPP_DISPLAY = "+593 99 993 69105"; // como se muestra al usuario
+const WHATSAPP_NUMBER = "5930979025033"; // solo números, con código de país, sin '+' ni espacios
+const WHATSAPP_DISPLAY = "+593 97 902 5033"; // como se muestra al usuario
 const MAPS_URL = "https://maps.app.goo.gl/FiuXBs5VQ9qVUtFo7?g_st=ic";
 const Footer: React.FC = () => {
   const pathname = usePathname();
