@@ -3245,6 +3245,12 @@ export default function LandingEditor() {
               onClick={async () => {
                 setSaving(true);
                 await publishLanding();
+                // Invalidar la caché ISR del homepage para que se vea al instante
+                try {
+                  await fetch("/api/landing/revalidate", { method: "POST" });
+                } catch (e) {
+                  console.error("No se pudo revalidar el cache:", e);
+                }
                 setSaving(false);
                 alert("Landing publicada (hero y secciones)");
               }}
