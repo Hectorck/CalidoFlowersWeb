@@ -4,43 +4,41 @@
  */
 
 export function StructuredData() {
-  const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://marcaestilo.com";
+  const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "calidoflower.com"}`;
 
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "Marca Estilo",
+    name: "Cálido Flower",
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
-    description: "Tienda online de camisetas para hombre en Ecuador",
+    description: "Florería y tienda de regalos personalizados en Guayaquil, Ecuador. Flores frescas, globos y detalles para hacer especial cada ocasión.",
     sameAs: [
-      "https://www.instagram.com/marcaestilo593/",
-      "https://www.tiktok.com/@marcaestilomen",
+      "https://www.instagram.com/calidoflower/",
     ],
     address: {
       "@type": "PostalAddress",
       addressCountry: "EC",
-      addressLocality: "Quito", // Ajusta según tu ubicación
-      postalCode: "170103",
-      streetAddress: "Tu dirección aquí", // Actualiza
+      addressLocality: "Guayaquil",
+      addressRegion: "Guayas",
     },
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "Customer Service",
-      telephone: "+593-XXX-XXXX", // Actualiza
+      telephone: "+593-99-993-69105",
     },
   };
 
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "Marca Estilo",
+    name: "Cálido Flower",
     url: SITE_URL,
     potentialAction: {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${SITE_URL}/products-by-category?search={search_term_string}`,
+        urlTemplate: `${SITE_URL}/search-results?query={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },
@@ -48,25 +46,24 @@ export function StructuredData() {
 
   const localBusinessSchema = {
     "@context": "https://schema.org",
-    "@type": "ClothingStore",
-    name: "Marca Estilo",
+    "@type": "Florist",
+    name: "Cálido Flower",
     image: `${SITE_URL}/logo.png`,
     description:
-      "Tienda online de camisetas para hombre con envíos a todo Ecuador",
+      "Florería y tienda de regalos personalizados en Urdesa, Guayaquil, Ecuador. Flores frescas, globos y detalles para hacer especial cada ocasión.",
     address: {
       "@type": "PostalAddress",
-      streetAddress: "Tu dirección aquí",
-      addressLocality: "Quito",
-      addressRegion: "Pichincha",
-      postalCode: "170103",
+      streetAddress: "Urdesa",
+      addressLocality: "Guayaquil",
+      addressRegion: "Guayas",
       addressCountry: "EC",
     },
-    telephone: "+593-XXX-XXXX",
+    telephone: "+593-99-993-69105",
     openingHoursSpecification: {
       "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
       opens: "09:00",
-      closes: "18:00",
+      closes: "20:00",
     },
     areaServed: "EC",
     priceRange: "$$",

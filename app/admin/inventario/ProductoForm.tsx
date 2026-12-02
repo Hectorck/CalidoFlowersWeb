@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { uploadImageAndGetUrl } from "../../lib/upload-image";
 import { obtenerCategorias } from "../../lib/categorias-db";
 import { obtenerProductos } from "../../lib/productos-db";
-import { obtenerMarcas } from "../../lib/marcas-db";
+import { obtenerTiposFlores } from "../../lib/tipos-flores-db";
 import { obtenerBodegas } from "../../lib/bodegas-db";
 import { obtenerAtributos, agregarValorAtributo } from "../../lib/atributos-db";
 import type { StockVariant } from "../../lib/productos-db";
@@ -42,7 +42,7 @@ type Producto = {
   categoria: string;
   subcategoria: string;
   subsubcategoria?: string;
-  marca?: string;
+  tiposFlores?: string[];
   imagenes: (string | File)[];
   descripcion: string;
   caracteristicas: string[];
@@ -73,8 +73,7 @@ type DraftFields = {
   subsubcategoria: string;
   descripcion: string;
   caracteristicas: string[];
-  tieneMarca: boolean;
-  marca: string;
+  tiposFlores: string[];
   bodegaId: string;
   personalizado: boolean;
   camposPersonalizacion: { id: string; nombre: string; tipo: string }[];
@@ -142,9 +141,8 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [imagenes, setImagenes] = useState<(string | File)[]>(initialData?.imagenes || []);
   const [descripcion, setDescripcion] = useState<string>(initialData?.descripcion || "");
   const [caracteristicas, setCaracteristicas] = useState<string[]>(initialData?.caracteristicas || [""]);
-  const [tieneMarca, setTieneMarca] = useState<boolean>(Boolean(initialData?.marca));
-  const [marca, setMarca] = useState<string>(initialData?.marca || "");
-  const [marcas, setMarcas] = useState<{id: string; nombre?: string}[]>([]);
+  const [tiposFlores, setTiposFlores] = useState<string[]>(initialData?.tiposFlores || []);
+  const [tiposFloresOptions, setTiposFloresOptions] = useState<{id: string; nombre?: string}[]>([]);
   const [bodegaId, setBodegaId] = useState<string>(initialData?.bodegaId || "");
   const [bodegas, setBodegas] = useState<any[]>([]);
   const [categoryPathChanged, setCategoryPathChanged] = useState(false);
@@ -248,7 +246,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   }, [initialData, isEdit]);
 
   useEffect(() => {
-    obtenerMarcas().then(setMarcas);
+    obtenerTiposFlores().then(setTiposFloresOptions);
     obtenerBodegas().then(setBodegas);
   }, []);
 
@@ -292,7 +290,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     if (isEdit) return;
     const draft: DraftFields = {
       nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria,
-      descripcion, caracteristicas, tieneMarca, marca, bodegaId, personalizado, camposPersonalizacion,
+      descripcion, caracteristicas, tiposFlores, bodegaId, personalizado, camposPersonalizacion,
     };
     const timeoutId = window.setTimeout(() => {
       try {
@@ -302,7 +300,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       }
     }, 500); // pequeño debounce para no escribir en cada tecla
     return () => window.clearTimeout(timeoutId);
-  }, [isEdit, nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria, descripcion, caracteristicas, tieneMarca, marca, bodegaId, personalizado, camposPersonalizacion]);
+  }, [isEdit, nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria, descripcion, caracteristicas, tiposFlores, bodegaId, personalizado, camposPersonalizacion]);
 
   function restaurarDraft() {
     try {
@@ -319,8 +317,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       setSubsubcategoria(draft.subsubcategoria || "");
       setDescripcion(draft.descripcion || "");
       setCaracteristicas(draft.caracteristicas?.length ? draft.caracteristicas : [""]);
-      setTieneMarca(Boolean(draft.tieneMarca));
-      setMarca(draft.marca || "");
+      setTiposFlores(draft.tiposFlores || []);
       setBodegaId(draft.bodegaId || "");
       setPersonalizado(Boolean(draft.personalizado));
       setCamposPersonalizacion(draft.camposPersonalizacion || []);
@@ -780,29 +777,32 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
           </label>
 
           <label className="block">
-            <div className="mb-4 flex items-center gap-3">
-              <input
-                type="checkbox"
-                checked={tieneMarca}
-                onChange={e => {
-                  setTieneMarca(e.target.checked);
-                  if (!e.target.checked) setMarca("");
-                }}
-                className="w-5 h-5 rounded cursor-pointer accent-rose-500"
-              />
-              <span className="text-sm font-semibold text-slate-700">¿Tiene marca?</span>
+            <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Tipos de flores</span>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 max-h-48 overflow-y-auto">
+              {tiposFloresOptions.length === 0 ? (
+                <p className="text-sm text-slate-500">No hay tipos de flores configurados. Ve a la sección "Tipos de Flores" para crearlos.</p>
+              ) : (
+                tiposFloresOptions.map((tipo) => (
+                  <label key={tipo.id} className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tiposFlores.includes(tipo.nombre || tipo.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setTiposFlores([...tiposFlores, tipo.nombre || tipo.id]);
+                        } else {
+                          setTiposFlores(tiposFlores.filter(t => t !== (tipo.nombre || tipo.id)));
+                        }
+                      }}
+                      className="w-4 h-4 rounded cursor-pointer accent-rose-500"
+                    />
+                    <span className="text-sm text-slate-700">{tipo.nombre || tipo.id}</span>
+                  </label>
+                ))
+              )}
             </div>
+            <p className="mt-1 text-xs text-slate-500">Selecciona uno o más tipos de flores para este producto</p>
           </label>
-
-          {tieneMarca && (
-            <label className="block">
-              <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Marca</span>
-              <select className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 text-base text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100" value={marca} onChange={e => setMarca(e.target.value)}>
-                <option value="">Selecciona una marca</option>
-                {marcas.map(m => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
-              </select>
-            </label>
-          )}
 
           <label className="block">
             <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Bodega (Entrega)</span>
@@ -1325,7 +1325,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         categoria,
         subcategoria: subcategoriaRequired ? subcategoria : "",
         subsubcategoria: subsubcategoriaRequired ? subsubcategoria : "",
-        marca: tieneMarca ? marca : undefined,
+        tiposFlores: tiposFlores.length > 0 ? tiposFlores : undefined,
         bodegaId,
         imagenes: imagenesFinal,
         descripcion,
@@ -1350,8 +1350,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         setCategoria("");
         setSubcategoria("");
         setSubsubcategoria("");
-        setTieneMarca(false);
-        setMarca("");
+        setTiposFlores([]);
         setBodegaId("");
         setImagenes([]);
         setDescripcion("");

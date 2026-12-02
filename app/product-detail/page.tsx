@@ -276,6 +276,13 @@ export default function ProductDetailPage({ params }) {
     return items;
   };
 
+  // Función para convertir texto entre comillas dobles a negrita
+  const formatWithBoldQuotes = (text: string) => {
+    if (!text) return "";
+    // Reemplaza "texto" por **texto** (formato markdown)
+    return text.replace(/"([^"]+)"/g, '**$1**');
+  };
+
   const descItems = parseDesc((producto as any).descripcion || "");
   const rawDescripcion = (producto as any).descripcion || "";
 
@@ -373,7 +380,7 @@ export default function ProductDetailPage({ params }) {
                       {producto.caracteristicas.map((c, idx) => (
                         <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
                           <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
-                          <Markdown>{c}</Markdown>
+                          <Markdown>{formatWithBoldQuotes(c)}</Markdown>
                         </li>
                       ))}
                     </ul>

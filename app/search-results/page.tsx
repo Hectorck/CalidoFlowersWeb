@@ -1,5 +1,6 @@
 "use client";
 import BottomBarPublic from "../components/BottomBarPublic";
+import FilterDropdown from "../components/FilterDropdown";
 import { useUser } from "../context/UserContext";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
@@ -14,6 +15,7 @@ import {
 } from "../lib/categorias-db";
 import { collection, query, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 
 
 export default function SearchResultsPage() {
@@ -29,8 +31,8 @@ export default function SearchResultsPage() {
   const [precioMin, setPrecioMin] = useState("");
   const [precioMax, setPrecioMax] = useState("");
   const [orden, setOrden] = useState("price-high");
-  const [marca, setMarca] = useState("");
-  const [marcas, setMarcas] = useState([]);
+  const [tipoFlor, setTipoFlor] = useState("");
+  const [tiposFlores, setTiposFlores] = useState([]);
   const [categorias, setCategorias] = useState<any[]>([]);
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
 
@@ -41,10 +43,15 @@ export default function SearchResultsPage() {
       const prods = await obtenerProductos();
       setProductos(prods);
       setLoading(false);
-      const marcasUnicas = Array.from(new Set(prods.map(p => p.marca).filter(Boolean)));
-      setMarcas(marcasUnicas);
     }
     fetchProductos();
+  }, []);
+
+  // 🔥 Cargar tipos de flores
+  useEffect(() => {
+    obtenerTiposFlores().then(tipos => {
+      setTiposFlores(tipos.map(t => t.nombre || t.id));
+    });
   }, []);
 
   // 🔥 Cargar categorías
@@ -64,7 +71,7 @@ export default function SearchResultsPage() {
     return productos
       .filter(p => {
         const coincideTexto = productMatches(p, search);
-        const coincideMarca = !marca || p.marca === marca;
+        const coincideTipoFlor = !tipoFlor || (p.tiposFlores && p.tiposFlores.includes(tipoFlor));
         const coincideCategoria =
           !categoriaId || sameCategoryId(p.categoria, categoriaId);
 
@@ -77,7 +84,7 @@ export default function SearchResultsPage() {
         const matchMin = min === null || finalPrice >= min;
         const matchMax = max === null || finalPrice <= max;
 
-        return coincideTexto && coincideMarca && coincideCategoria && matchMin && matchMax;
+        return coincideTexto && coincideTipoFlor && coincideCategoria && matchMin && matchMax;
       })
       .sort((a, b) => {
         const getFinalPrice = (p: any) => {
@@ -119,40 +126,72 @@ export default function SearchResultsPage() {
 
 
 
-  const hasFilters = search || precioMin || precioMax || marca || orden !== "newest";
+  const hasFilters = search || precioMin || precioMax || tipoFlor || orden !== "newest";
   const clearFilters = useCallback(() => {
     setSearch("");
     setPrecioMin("");
     setPrecioMax("");
-    setMarca("");
+    setTipoFlor("");
     setOrden("newest");
   }, []);
 
   const inputClass =
-    "w-[min(75vw,300px)] sm:w-[400px] px-3 py-1.5 sm:py-2.5 rounded-xl border border-slate-200 dark:border-white/20 bg-white dark:bg-gray-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/50 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-#e8c862 transition-all";
+    "w-[min(75vw,300px)] sm:w-[400px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm transition-all";
 
   // 🔥 FilterPanel memoizado para no perder foco
   const FilterPanel = useMemo(() => (
-    <div className="space-y-3 sm:space-y-5">
+    <div className="rounded-2xl px-5 py-4 space-y-4" style={{ background: "var(--card)", borderColor: "var(--color-paper-line)" }}>
       <div>
-        <label className="text-xs font-semibold mb-1 sm:mb-2 block text-slate-700 dark:text-white">Buscar</label>
+        <label className="text-xs font-semibold mb-1 sm:mb-2 block" style={{ color: "var(--color-ink)" }}>Buscar</label>
         <input
           type="text"
           placeholder="Nombre, descripción o categoría..."
           className={inputClass}
+          style={{
+            borderColor: "var(--color-paper-line)",
+            background: "var(--card)",
+            color: "var(--color-ink)",
+          }}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {tiposFlores.length > 0 && (
+          <FilterDropdown
+            label="Tipo de flor"
+            icon="local_florist"
+            options={[
+              { value: "", label: "Todos" },
+              ...tiposFlores.map(tipo => ({ value: tipo, label: tipo }))
+            ]}
+            selectedValue={tipoFlor}
+            onSelect={setTipoFlor}
+          />
+        )}
+
+        <FilterDropdown
+          label="Precio"
+          icon="attach_money"
+          options={[
+            { value: "price-high", label: "Mayor a menor" },
+            { value: "price-low", label: "Menor a mayor" },
+            { value: "newest", label: "Más nuevos" }
+          ]}
+          selectedValue={orden}
+          onSelect={setOrden}
+        />
+      </div>
+
     </div>
-  ), [search]);
+  ), [search, tipoFlor, tiposFlores, orden]);
 
   return (
-    <div className="min-h-screen flex flex-col transition-colors" style={{ background: "var(--bg)", color: "var(--text)" }}>
+    <div className="min-h-screen flex flex-col" style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}>
       <BottomBarPublic/>
 
-      <main className="max-w-7xl mx-auto w-full px-3 sm:px-5 py-6 sm:py-15 flex-1">
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">
         <div className="mb-6">
           {FilterPanel}
         </div>
@@ -167,9 +206,14 @@ export default function SearchResultsPage() {
                 }}
                 className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
                   !categoriaId
-                    ? "shadow-sm scale-105 bg-black text-white border border-black"
-                    : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
+                    ? ""
+                    : ""
                 }`}
+                style={{
+                  background: !categoriaId ? "var(--color-blush)" : "var(--card)",
+                  borderColor: "var(--color-paper-line)",
+                  color: "var(--color-ink)",
+                }}
               >
                 Todas
               </button>
@@ -181,9 +225,14 @@ export default function SearchResultsPage() {
                   }}
                   className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
                     categoriaId === cat.id
-                      ? "shadow-sm scale-105 bg-black text-white border border-black"
-                      : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
+                      ? ""
+                      : ""
                   }`}
+                  style={{
+                    background: categoriaId === cat.id ? "var(--color-blush)" : "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                 >
                   {cat.icono && <span className="mr-1">🏷️</span>}
                   {cat.nombre}
@@ -198,10 +247,18 @@ export default function SearchResultsPage() {
                 <Loading3DIcon />
               </div>
             ) : productosFiltrados.length === 0 ? (
-              <p className="text-slate-700 dark:text-white/50">No hay resultados</p>
+              <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+                <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "var(--color-blush)" }}>
+                  <span className="material-icons-round text-3xl" style={{ color: "var(--color-ink)" }}>search_off</span>
+                </div>
+                <div>
+                  <p className="font-semibold" style={{ color: "var(--color-ink)" }}>No hay resultados</p>
+                  <p className="text-sm mt-1" style={{ color: "var(--color-ink-soft)" }}>No hay productos que coincidan con tu búsqueda</p>
+                </div>
+              </div>
             ) : (
           <>
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 animate-in fade-in duration-700">              {paginatedProducts.map((p: any) => (
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 animate-in fade-in duration-700">              {paginatedProducts.map((p: any) => (
                 <ProductoCard
                   key={p.id}
                   producto={p}
@@ -213,29 +270,46 @@ export default function SearchResultsPage() {
             </div>
             {/* Paginación */}
             {totalPages > 1 && (
-              <div className="flex flex-wrap justify-center items-center gap-2 mt-8 select-none w-full">
+              <div className="flex flex-wrap justify-center items-center gap-2 mt-10 select-none w-full">
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage === 1}
                 >
-                  &lt;
+                  Anterior
                 </button>
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
                   <button
                     key={n}
-                    className={`px-3 py-1.5 rounded border text-xs font-medium transition-all ${currentPage === n ? 'bg-black border-black text-white shadow-sm' : 'bg-white border-slate-300 text-slate-900 hover:border-black/60'}`}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      currentPage === n ? "" : ""
+                    }`}
+                    style={{
+                      background: currentPage === n ? "var(--color-blush)" : "var(--card)",
+                      borderColor: "var(--color-paper-line)",
+                      color: "var(--color-ink)",
+                    }}
                     onClick={() => setCurrentPage(n)}
                   >
                     {n}
                   </button>
                 ))}
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
                 >
-                  &gt;
+                  Siguiente
                 </button>
               </div>
             )}

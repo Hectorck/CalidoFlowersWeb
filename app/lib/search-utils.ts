@@ -53,7 +53,7 @@ export function productMatches(
 
   const campos = [
     producto.nombre,
-    producto.marca,
+    ...(producto.tiposFlores || []),
     producto.modelo,
     producto.categoria,
     producto.subcategoria,

@@ -25,7 +25,7 @@ export interface Producto {
   categoria?: string;
   subcategoria?: string;
   subsubcategoria?: string;
-  marca?: string;
+  tiposFlores?: string[];
   bodegaId?: string;
   destacado?: boolean;
   createdAt?: number | Date;

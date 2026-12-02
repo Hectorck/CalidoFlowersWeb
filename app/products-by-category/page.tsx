@@ -1,10 +1,13 @@
 "use client";
 import BottomBarPublic from "../components/BottomBarPublic";
 import ProductoCard from "../components/ProductoCard";
+import FilterDropdown from "../components/FilterDropdown";
 import { Loading3DIcon } from "../components/Loading3DIcon";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { obtenerProductos } from "../lib/productos-db";
+import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 
 import { productoTieneStockDisponible } from "../lib/productos-db";
 import {
@@ -101,6 +104,8 @@ export default function ProductsByCategoryPage() {
   const [precioMin, setPrecioMin] = useState("");
   const [precioMax, setPrecioMax] = useState("");
   const [orden, setOrden] = useState("price-high");
+  const [tipoFlor, setTipoFlor] = useState("");
+  const [tiposFlores, setTiposFlores] = useState<string[]>([]);
   const [showPrecio, setShowPrecio] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [categorias, setCategorias] = useState<any[]>([]);
@@ -182,7 +187,7 @@ export default function ProductsByCategoryPage() {
   useEffect(() => {
     const categoriasRef = collection(db, "categorias");
     const q = query(categoriasRef);
-    
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setCategorias(sortCategoriasByOrder(mapCategorySnapshot(snapshot.docs)));
     });
@@ -190,15 +195,22 @@ export default function ProductsByCategoryPage() {
     return () => unsubscribe();
   }, []);
 
+  // 2.6. Cargar tipos de flores
+  useEffect(() => {
+    obtenerTiposFlores().then(tipos => {
+      setTiposFlores(tipos.map(t => t.nombre || t.id));
+    });
+  }, []);
+
   // 3. Filtrado y orden (Memoizado)
   const productosFiltrados = useMemo(() => {
     // Usar URL params primero, luego estado local como fallback
     const effectiveMin = urlMinPrice || precioMin;
     const effectiveMax = urlMaxPrice || precioMax;
-    
+
     const minNum = effectiveMin && effectiveMin !== "" ? parseFloat(effectiveMin) : null;
     const maxNum = effectiveMax && effectiveMax !== "" ? parseFloat(effectiveMax) : null;
-    
+
     const filtered = productos
       .filter((p: any) => {
         // Filtrado estricto por ID
@@ -238,11 +250,13 @@ export default function ProductsByCategoryPage() {
           (p.descripcion?.toLowerCase() || "").includes(texto);
 
         const basePrice = Number(p.precio || 0);
-        
+
         const matchMin = minNum === null || basePrice >= minNum;
         const matchMax = maxNum === null || basePrice <= maxNum;
 
-        return matchTexto && matchMin && matchMax;
+        const coincideTipoFlor = !tipoFlor || (p.tiposFlores && p.tiposFlores.includes(tipoFlor));
+
+        return matchTexto && matchMin && matchMax && coincideTipoFlor;
       })
       .sort((a: any, b: any) => {
         const basePrice = (p: any) => Number(p.precio || 0);
@@ -251,7 +265,7 @@ export default function ProductsByCategoryPage() {
         return (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0);
       });
     return filtered;
-  }, [productos, categoriaId, subcategoriaId, subsubcategoriaId, categorias, search, precioMin, precioMax, orden, urlMinPrice, urlMaxPrice]);
+  }, [productos, categoriaId, subcategoriaId, subsubcategoriaId, categorias, search, precioMin, precioMax, orden, urlMinPrice, urlMaxPrice, tipoFlor]);
 
   const hasFilters = !!(search || precioMin || precioMax || orden !== "newest");
 
@@ -285,7 +299,7 @@ export default function ProductsByCategoryPage() {
     // Resetear a página 1 cuando cambia el filtro
     useEffect(() => {
       setCurrentPage(1);
-    }, [productosFiltrados.length, categoriaId, subcategoriaId, subsubcategoriaId, urlMinPrice, urlMaxPrice, search]);
+    }, [productosFiltrados.length, categoriaId, subcategoriaId, subsubcategoriaId, urlMinPrice, urlMaxPrice, search, tipoFlor]);
     
     const paginatedProducts = useMemo(() => {
       return productosFiltrados.slice((currentPage - 1) * productsPerPage, currentPage * productsPerPage);
@@ -308,18 +322,18 @@ export default function ProductsByCategoryPage() {
     }`;
 
   const inputCls =
-    "px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm text-slate-800 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-#e8c862 transition-all";
+    "px-4 py-2.5 rounded-xl border text-sm transition-all";
 
   return (
-    <div className="min-h-screen flex flex-col transition-colors" style={{ background: "var(--bg)", color: "var(--text)" }}>
+    <div className="min-h-screen flex flex-col" style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}>
         <BottomBarPublic />
 
 
-      <main className="max-w-350 mx-auto w-full px-3 sm:px-5 py-8 flex-1">
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">
         {/* Cabecera */}
         {(categoriaId || subcategoriaId || subsubcategoriaId) && (
-          <div className="mb-4">
-            <nav className="flex items-center gap-1 text-xs text-slate-400 dark:text-white/30 mb-1 select-none">
+          <div className="mb-6">
+            <nav className="flex items-center gap-1 text-xs mb-2 select-none" style={{ color: "var(--color-ink-soft)" }}>
               <span className="hover:underline cursor-pointer" onClick={() => window.location.href = '/products-by-category'}>Categorías</span>
               {categoriaId && (
                 <>
@@ -336,11 +350,11 @@ export default function ProductsByCategoryPage() {
               {subsubcategoriaId && (
                 <>
                   <span className="mx-1">›</span>
-                  <span className="font-semibold text-slate-600 dark:text-white/80">{getSubsubcategoryName(subsubcategoriaId)}</span>
+                  <span className="font-semibold" style={{ color: "var(--color-ink)" }}>{getSubsubcategoryName(subsubcategoriaId)}</span>
                 </>
               )}
             </nav>
-            <h1 className="text-xl sm:text-2xl font-bold leading-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold leading-tight" style={{ fontFamily: "var(--font-heading-family)", color: "var(--color-ink)" }}>
               {subsubcategoriaId
                 ? getSubsubcategoryName(subsubcategoriaId)
                 : subcategoriaId
@@ -351,10 +365,10 @@ export default function ProductsByCategoryPage() {
         )}
 
         {/* Filtros horizontales */}
-        <div className=" dark:bg-white/3 border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3.5 mb-5 space-y-3 shadow-sm">
-          <div className="flex flex-wrap gap-2 items-center">
-            <div className="relative flex-1 min-w-40 max-w-[min(75vw,300px)] sm:max-w-sm">
-              <span className="material-icons-round absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30 text-[17px] pointer-events-none">
+        <div className="rounded-2xl px-5 py-4 mb-8 space-y-4" style={{ background: "var(--card)", borderColor: "var(--color-paper-line)" }}>
+          <div className="flex flex-wrap gap-3 items-center">
+            <div className="relative flex-1 min-w-48 max-w-[min(75vw,320px)] sm:max-w-md">
+              <span className="material-icons-round absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--color-ink-soft)" }}>
                 search
               </span>
               <input
@@ -362,71 +376,77 @@ export default function ProductsByCategoryPage() {
                 placeholder="Buscar productos..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className={`${inputCls} w-full pl-9 pr-8`}
+                className={`${inputCls} w-full pl-10 pr-10`}
+                style={{
+                  borderColor: "var(--color-paper-line)",
+                  background: "var(--card)",
+                  color: "var(--color-ink)",
+                }}
               />
               {search && (
-                <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white/80">
-                  <span className="material-icons-round text-[15px]">close</span>
+                <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 hover:opacity-70" style={{ color: "var(--color-ink-soft)" }}>
+                  <span className="material-icons-round text-[18px]">close</span>
                 </button>
               )}
             </div>
 
+            <FilterDropdown
+              label="Categorías"
+              icon="category"
+              options={[
+                { value: "", label: "Todas" },
+                ...categorias.map(cat => ({ value: cat.id, label: cat.nombre }))
+              ]}
+              selectedValue={categoriaId}
+              onSelect={selectCategoria}
+            />
+
+            {tiposFlores.length > 0 && (
+              <FilterDropdown
+                label="Tipos de flores"
+                icon="local_florist"
+                options={[
+                  { value: "", label: "Todos" },
+                  ...tiposFlores.map(tipo => ({ value: tipo, label: tipo }))
+                ]}
+                selectedValue={tipoFlor}
+                onSelect={setTipoFlor}
+              />
+            )}
+
+            <FilterDropdown
+              label="Precio"
+              icon="attach_money"
+              options={[
+                { value: "price-high", label: "Mayor a menor" },
+                { value: "price-low", label: "Menor a mayor" },
+                { value: "newest", label: "Más nuevos" }
+              ]}
+              selectedValue={orden}
+              onSelect={setOrden}
+            />
           </div>
         </div>
-
-        {/* ── Categorías Filter - Scroll Horizontal ────────────── */}
-        {categorias.length > 0 && (
-          <div className="mb-6 overflow-x-auto pb-2" ref={categoriesScrollRef}>
-            <div className="flex gap-2 min-w-max">
-              <button
-                type="button"
-                onClick={selectTodas}
-                className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
-                  !categoriaId
-                    ? "shadow-sm scale-105 bg-black text-white border border-black"
-                    : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
-                }`}
-              >
-                Todas
-              </button>
-              {categorias.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => selectCategoria(cat.id)}
-                  className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
-                    sameCategoryId(categoriaId, cat.id)
-                      ? "shadow-sm scale-105 bg-black text-white border border-black"
-                      : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
-                  }`}
-                >
-                  {cat.icono && <span className="mr-1">🏷️</span>}
-                  {cat.nombre}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Grid de productos o Loading */}
         {(!isMounted || loading) ? (
           <div className="flex flex-col items-center justify-center py-32 transition-opacity duration-500">
             <Loading3DIcon />
-            <p className="text-xs text-slate-400 dark:text-white/20 mt-6 font-medium tracking-widest uppercase">Cargando catálogo</p>
+            <p className="text-xs mt-6 font-medium tracking-widest uppercase" style={{ color: "var(--color-ink-soft)" }}>Cargando catálogo</p>
           </div>
         ) : productosFiltrados.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-white/5 flex items-center justify-center">
-              <span className="material-icons-round text-3xl text-slate-300 dark:text-white/20">search_off</span>
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "var(--color-blush)" }}>
+              <span className="material-icons-round text-3xl" style={{ color: "var(--color-ink)" }}>search_off</span>
             </div>
             <div>
-              <p className="font-semibold text-slate-700 dark:text-white/80">Sin resultados</p>
-              <p className="text-sm text-slate-400 dark:text-white/30 mt-1 max-w-60">Prueba otros términos o ajusta los filtros</p>
+              <p className="font-semibold" style={{ color: "var(--color-ink)" }}>Sin resultados</p>
+              <p className="text-sm mt-1 max-w-60" style={{ color: "var(--color-ink-soft)" }}>Prueba otros términos o ajusta los filtros</p>
             </div>
           </div>
         ) : (
           <>
-            <div className={`grid grid-cols-2 gap-2 lg:grid-cols-5 animate-in fade-in duration-700`}>
+            <div className={`grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 animate-in fade-in duration-700`}>
               {paginatedProducts.map((p: any) => (
                 <ProductoCard
                   key={p.id}
@@ -440,29 +460,46 @@ export default function ProductsByCategoryPage() {
             </div>
             {/* Paginación */}
             {totalPages > 1 && (
-              <div className="flex flex-wrap justify-center items-center gap-2 mt-8 select-none w-full">
+              <div className="flex flex-wrap justify-center items-center gap-2 mt-10 select-none w-full">
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage === 1}
                 >
-                  &lt;
+                  Anterior
                 </button>
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
                   <button
                     key={n}
-                    className={`px-3 py-1.5 rounded border text-xs font-medium transition-all ${currentPage === n ? 'bg-black border-black text-white shadow-sm' : 'bg-white border-slate-300 text-slate-900 hover:border-black/60'}`}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      currentPage === n ? "" : ""
+                    }`}
+                    style={{
+                      background: currentPage === n ? "var(--color-blush)" : "var(--card)",
+                      borderColor: "var(--color-paper-line)",
+                      color: "var(--color-ink)",
+                    }}
                     onClick={() => setCurrentPage(n)}
                   >
                     {n}
                   </button>
                 ))}
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
                 >
-                  &gt;
+                  Siguiente
                 </button>
               </div>
             )}

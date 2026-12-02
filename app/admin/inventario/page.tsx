@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from "react";
 import type { Producto } from "../../lib/productos-db";
 import CategoriasAdminPanel from "./CategoriasAdminPanel";
-import MarcasAdminPanel from "./MarcasAdminPanel";
+import TiposFloresAdminPanel from "./TiposFloresAdminPanel";
 import BodegasAdminPanel from "./BodegasAdminPanel";
 import VariationsAdminPanel from "./VariationsAdminPanel";
 import ProductoFormModal from "./ProductoFormModal";
@@ -159,13 +159,13 @@ export default function AdminInventario() {
 
           <button
             className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
-              vista === "marcas"
+              vista === "tipos-flores"
                 ? "bg-green-700 text-white border-green-700"
                 : "bg-white text-green-700 border-green-700"
             }`}
-            onClick={() => setVista("marcas")}
+            onClick={() => setVista("tipos-flores")}
           >
-            Marcas
+            Tipos de Flores
           </button>
 
           <button
@@ -391,7 +391,7 @@ export default function AdminInventario() {
 
         {/* ================== OTRAS VISTAS ================== */}
         {vista === "variaciones" && <VariationsAdminPanel />}
-        {vista === "marcas" && <MarcasAdminPanel />}
+        {vista === "tipos-flores" && <TiposFloresAdminPanel />}
         {vista === "categorias" && <CategoriasAdminPanel />}
         {vista === "bodegas" && <BodegasAdminPanel />}
 

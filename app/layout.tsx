@@ -15,8 +15,8 @@ import { Source_Serif_4 } from "next/font/google";
 // Optimiza regeneración de página principal y otros contenidos estáticos
 export const revalidate = 1800;
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://julianabasics.com.ec";
-const SITE_NAME = "Juliana Basics";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "calidoflower.com"}`;
+const SITE_NAME = "Cálido Flower";
 const sourceSerif4 = Source_Serif_4({
   subsets: ["latin"],
   weight: ["400"],
@@ -26,22 +26,24 @@ const sourceSerif4 = Source_Serif_4({
 
 export const metadata: Metadata = {
   title: {
-    default: "Juliana Basics - Moda & Outfits",
-    template: "%s | Juliana Basics",
+    default: "Cálido Flower - Florería & Regalos Personalizados",
+    template: "%s | Cálido Flower",
   },
   description:
-    "Tienda de moda y outfits. Descubre las últimas tendencias en ropa y accesorios, con piezas pensadas para cada estilo. Envíos a todo Ecuador.",
+    "Florería y tienda de regalos personalizados en Guayaquil, Ecuador. Flores frescas, globos y detalles para hacer especial cada ocasión. Envíos a todo Ecuador.",
   keywords: [
-    "moda",
-    "outfits",
-    "ropa",
-    "tienda de ropa Ecuador",
-    "tendencias moda",
-    "accesorios",
-    "estilo",
-    "Juliana Basics",
+    "florería",
+    "flores",
+    "regalos personalizados",
+    "arreglos florales",
+    "bouquets",
+    "globos",
+    "florería Guayaquil",
+    "florería Ecuador",
+    "Cálido Flower",
+    "Urdesa",
   ],
-  creator: "Juliana Basics",
+  creator: "Cálido Flower",
   metadataBase: new URL(SITE_URL),
   icons: {
     icon: "/favicon.ico",
@@ -53,18 +55,18 @@ export const metadata: Metadata = {
   // Open Graph - Redes Sociales
   openGraph: {
     type: "website",
-    locale: "es_ES",
+    locale: "es_EC",
     url: SITE_URL,
     siteName: SITE_NAME,
-    title: "Juliana Basics - Moda & Outfits",
+    title: "Cálido Flower - Florería & Regalos Personalizados",
     description:
-      "Descubre las últimas tendencias en ropa y accesorios. Piezas pensadas para cada estilo, con envíos a todo Ecuador.",
+      "Flores frescas, globos y regalos personalizados para hacer especial cada ocasión. Urdesa - Guayaquil, Ecuador.",
     images: [
       {
         url: `${SITE_URL}/og-image.jpg`,
         width: 1200,
         height: 630,
-        alt: "Juliana Basics - Moda & Outfits",
+        alt: "Cálido Flower - Florería & Regalos Personalizados",
         type: "image/jpeg",
       },
     ],
@@ -73,9 +75,9 @@ export const metadata: Metadata = {
   // Twitter Card
   twitter: {
     card: "summary_large_image",
-    title: "Juliana Basics - Moda & Outfits",
+    title: "Cálido Flower - Florería & Regalos Personalizados",
     description:
-      "Descubre las últimas tendencias en ropa y accesorios. Envíos a todo Ecuador.",
+      "Flores frescas, globos y regalos personalizados para hacer especial cada ocasión. Urdesa - Guayaquil, Ecuador.",
     images: [`${SITE_URL}/twitter-image.jpg`],
   },
 
@@ -118,10 +120,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   // Optimizaciones específicas para iOS Safari
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1a1a" },
-  ],
+  themeColor: "#f6f0e8",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

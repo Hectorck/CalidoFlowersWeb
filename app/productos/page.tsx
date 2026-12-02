@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import ProductoCard from "../components/ProductoCard";
+import FilterDropdown from "../components/FilterDropdown";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import type { Producto } from "../lib/productos-db";
 import { productoTieneStockDisponible } from "../lib/productos-db";
@@ -14,6 +15,8 @@ import {
 } from "../lib/categorias-db";
 import { collection, query, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { obtenerProductos } from "../lib/productos-db";
+import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 
 export default function ProductosPage() {
   const router = useRouter();
@@ -58,6 +61,8 @@ export default function ProductosPage() {
   const [precioMin, setPrecioMin] = useState("");
   const [precioMax, setPrecioMax] = useState("");
   const [orden, setOrden] = useState("price-high");
+  const [tipoFlor, setTipoFlor] = useState("");
+  const [tiposFlores, setTiposFlores] = useState<string[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [categorias, setCategorias] = useState<any[]>([]);
   const categoriesScrollRef = useRef<HTMLDivElement>(null);
@@ -68,6 +73,12 @@ export default function ProductosPage() {
       setCategorias(sortCategoriasByOrder(mapCategorySnapshot(snapshot.docs)));
     });
     return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    obtenerTiposFlores().then(tipos => {
+      setTiposFlores(tipos.map(t => t.nombre || t.id));
+    });
   }, []);
 
   const selectCategoria = useCallback(
@@ -187,7 +198,9 @@ export default function ProductosPage() {
         const matchMin = min === null || finalPrice >= min;
         const matchMax = max === null || finalPrice <= max;
 
-        return matchTexto && matchMin && matchMax;
+        const coincideTipoFlor = !tipoFlor || (p.tiposFlores && p.tiposFlores.includes(tipoFlor));
+
+        return matchTexto && matchMin && matchMax && coincideTipoFlor;
       })
       .sort((a: any, b: any) => {
         const fp = (p: any) => {
@@ -211,6 +224,7 @@ export default function ProductosPage() {
     precioMin,
     precioMax,
     orden,
+    tipoFlor,
   ]);
 
   const getProductsPerPage = () => {
@@ -241,7 +255,7 @@ export default function ProductosPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [productosFiltrados.length, categoria, subcategoria, subsubcategoria, search, precioMin, precioMax]);
+  }, [productosFiltrados.length, categoria, subcategoria, subsubcategoria, search, precioMin, precioMax, tipoFlor]);
 
   const hasFilters = !!(search || precioMin || precioMax || orden !== "newest");
 
@@ -253,21 +267,32 @@ export default function ProductosPage() {
   }, []);
 
   const inputCls =
-    "px-3 py-2 rounded-xl border text-sm transition-all";
+    "px-4 py-2.5 rounded-xl border text-sm transition-all";
   const inputStyle = {
-    borderColor: "var(--border)",
+    borderColor: "var(--color-paper-line)",
     background: "var(--card)",
-    color: "var(--text)",
+    color: "var(--color-ink)",
     boxShadow: "none",
   };
 
   return (
-    <div className="min-h-screen flex flex-col transition-colors" style={{ background: "var(--bg)", color: "var(--text)" }}>
-      <main className="max-w-7xl mx-auto w-full px-3 sm:px-5 py-6 sm:py-15 flex-1">
-        <div className="rounded-2xl px-4 py-3.5 mb-5 space-y-3" style={{ background: "var(--bgSecondary)", borderColor: "var(--border)" }}>
-          <div className="flex flex-wrap gap-2 items-center">
-            <div className="relative flex-1 min-w-40 max-w-[min(75vw,300px)] sm:max-w-sm">
-              <span className="material-icons-round absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30 text-[17px] pointer-events-none">
+    <div className="min-h-screen flex flex-col" style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}>
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">
+        {/* Header con título */}
+        <div className="mb-8">
+          <h1 className="text-3xl sm:text-4xl font-bold mb-2" style={{ fontFamily: "var(--font-heading-family)", color: "var(--color-ink)" }}>
+            Nuestros Productos
+          </h1>
+          <p className="text-base" style={{ color: "var(--color-ink-soft)" }}>
+            Descubre nuestra selección de flores, globos y regalos personalizados
+          </p>
+        </div>
+
+        {/* Barra de filtros */}
+        <div className="rounded-2xl px-5 py-4 mb-8 space-y-4" style={{ background: "var(--card)", borderColor: "var(--color-paper-line)" }}>
+          <div className="flex flex-wrap gap-3 items-center">
+            <div className="relative flex-1 min-w-48 max-w-[min(75vw,320px)] sm:max-w-md">
+              <span className="material-icons-round absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--color-ink-soft)" }}>
                 search
               </span>
               <input
@@ -275,87 +300,91 @@ export default function ProductosPage() {
                 placeholder="Buscar productos..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className={`${inputCls} w-full pl-9 pr-8`}
+                className={`${inputCls} w-full pl-10 pr-10`}
+                style={inputStyle}
               />
               {search && (
                 <button
                   onClick={() => setSearch("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white/80"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 hover:opacity-70"
+                  style={{ color: "var(--color-ink-soft)" }}
                 >
-                  <span className="material-icons-round text-[15px]">close</span>
+                  <span className="material-icons-round text-[18px]">close</span>
                 </button>
               )}
             </div>
+
+            <FilterDropdown
+              label="Categorías"
+              icon="category"
+              options={[
+                { value: "", label: "Todas" },
+                ...categorias.map(cat => ({ value: cat.id, label: cat.nombre }))
+              ]}
+              selectedValue={categoria}
+              onSelect={selectCategoria}
+            />
+
+            {tiposFlores.length > 0 && (
+              <FilterDropdown
+                label="Tipos de flores"
+                icon="local_florist"
+                options={[
+                  { value: "", label: "Todos" },
+                  ...tiposFlores.map(tipo => ({ value: tipo, label: tipo }))
+                ]}
+                selectedValue={tipoFlor}
+                onSelect={setTipoFlor}
+              />
+            )}
+
+            <FilterDropdown
+              label="Precio"
+              icon="attach_money"
+              options={[
+                { value: "price-high", label: "Mayor a menor" },
+                { value: "price-low", label: "Menor a mayor" },
+                { value: "newest", label: "Más nuevos" }
+              ]}
+              selectedValue={orden}
+              onSelect={setOrden}
+            />
           </div>
         </div>
 
-        {categorias.length > 0 && (
-          <div className="mb-6 overflow-x-auto pb-2" ref={categoriesScrollRef}>
-            <div className="flex gap-2 min-w-max">
-              <button
-                type="button"
-                onClick={selectTodas}
-                className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
-                  !categoria
-                    ? "shadow-sm scale-105 bg-black text-white border border-black"
-                    : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
-                }`}
-              >
-                Todas
-              </button>
-              {categorias.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => selectCategoria(cat.id)}
-                  className={`px-4 py-2 rounded-full whitespace-nowrap font-medium text-sm transition-all ${
-                    sameCategoryId(categoria, cat.id)
-                      ? "shadow-sm scale-105 bg-black text-white border border-black"
-                      : "bg-white text-slate-900 border border-slate-300 hover:border-black/60 hover:shadow-sm"
-                  }`}
-                >
-                  {cat.icono && <span className="mr-1">🏷️</span>}
-                  {cat.nombre}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {loading ? (
-  <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-    {Array.from({ length: 10 }).map((_, i) => (
-      <div key={i} className="rounded-xl overflow-hidden bg-white dark:bg-white/4 border border-slate-100 dark:border-white/10 shadow-sm animate-pulse">
-        {/* Imagen placeholder */}
-        <div className="w-full h-32 sm:h-48 bg-slate-200 dark:bg-white/10" />
-        {/* Contenido placeholder */}
-        <div className="p-1.5 sm:p-4 flex flex-col gap-2">
-          <div className="h-4 bg-slate-200 dark:bg-white/10 rounded w-3/4" />
-          <div className="h-4 bg-slate-200 dark:bg-white/10 rounded w-1/2" />
-          <div className="h-6 bg-slate-200 dark:bg-white/10 rounded w-1/3 mt-1" />
+  <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    {Array.from({ length: 8 }).map((_, i) => (
+      <div key={i} className="rounded-xl overflow-hidden" style={{ background: "var(--card)", borderColor: "var(--color-paper-line)" }}>
+        <div className="w-full aspect-square" style={{ background: "var(--color-cream-dark)" }} />
+        <div className="p-3 sm:p-4 flex flex-col gap-2">
+          <div className="h-4 rounded w-3/4" style={{ background: "var(--color-paper-line)" }} />
+          <div className="h-4 rounded w-1/2" style={{ background: "var(--color-paper-line)" }} />
+          <div className="h-6 rounded w-1/3 mt-1" style={{ background: "var(--color-butter)" }} />
         </div>
       </div>
     ))}
   </div>
   ) : productosFiltrados.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-white/5 flex items-center justify-center">
-              <span className="material-icons-round text-3xl text-slate-300 dark:text-white/20">
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "var(--color-blush)" }}>
+              <span className="material-icons-round text-3xl" style={{ color: "var(--color-ink)" }}>
                 search_off
               </span>
             </div>
             <div>
-              <p className="font-semibold text-slate-700 dark:text-white/80">Sin resultados</p>
-              <p className="text-sm text-slate-400 dark:text-white/30 mt-1 max-w-60">
+              <p className="font-semibold" style={{ color: "var(--color-ink)" }}>Sin resultados</p>
+              <p className="text-sm mt-1 max-w-60" style={{ color: "var(--color-ink-soft)" }}>
                 {categoria
                   ? `No hay productos en "${categorias.find((c) => sameCategoryId(c.id, categoria))?.nombre || "esta categoría"}".`
-                  : "Prueba otros términos o ajusta los filtros de precio"}
+                  : "Prueba otros términos o ajusta los filtros"}
               </p>
             </div>
             {hasFilters && (
               <button
                 onClick={clearFilters}
-                className="text-sm text-purple-500 dark:text-#e8c862 underline underline-offset-2"
+                className="text-sm underline underline-offset-2"
+                style={{ color: "var(--color-blush)" }}
               >
                 Limpiar filtros
               </button>
@@ -363,7 +392,7 @@ export default function ProductosPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 animate-in fade-in duration-700">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 animate-in fade-in duration-700">
               {paginatedProducts.map((p: any, index: number) => (
                 <ProductoCard
                   key={p.id}
@@ -377,29 +406,46 @@ export default function ProductosPage() {
               ))}
             </div>
             {totalPages > 1 && (
-              <div className="flex flex-wrap justify-center items-center gap-2 mt-8 select-none w-full">
+              <div className="flex flex-wrap justify-center items-center gap-2 mt-10 select-none w-full">
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage === 1}
                 >
-                  &lt;
+                  Anterior
                 </button>
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
                   <button
                     key={n}
-                    className={`px-3 py-1.5 rounded border text-xs font-medium transition-all ${currentPage === n ? "bg-black border-black text-white shadow-sm" : "bg-white border-slate-300 text-slate-900 hover:border-black/60"}`}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      currentPage === n ? "" : ""
+                    }`}
+                    style={{
+                      background: currentPage === n ? "var(--color-blush)" : "var(--card)",
+                      borderColor: "var(--color-paper-line)",
+                      color: "var(--color-ink)",
+                    }}
                     onClick={() => setCurrentPage(n)}
                   >
                     {n}
                   </button>
                 ))}
                 <button
-                  className="px-3 py-1.5 rounded border text-xs font-medium bg-white border-slate-300 text-slate-900 hover:border-black/60 transition-all disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
+                  style={{
+                    background: "var(--card)",
+                    borderColor: "var(--color-paper-line)",
+                    color: "var(--color-ink)",
+                  }}
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={currentPage === totalPages}
                 >
-                  &gt;
+                  Siguiente
                 </button>
               </div>
             )}

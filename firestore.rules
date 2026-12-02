@@ -36,7 +36,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
-    
+
+    match /tipos-flores/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /categorias/{document=**} {
       allow read: if true;
       allow write: if isAdmin();

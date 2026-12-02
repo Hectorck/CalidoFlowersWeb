@@ -31,13 +31,12 @@ const IconLocation = () => (
 );
 
 const socialLinks = [
-  { href: "https://www.instagram.com/juliana.basics/", label: "Instagram", Icon: IconInstagram },
-  { href: "https://wa.me/593988705890", label: "WhatsApp", Icon: IconWhatsApp },
+  { href: "https://www.instagram.com/calidoflower/", label: "Instagram", Icon: IconInstagram },
+  { href: "https://wa.me/5930999369105", label: "WhatsApp", Icon: IconWhatsApp },
 ];
 
-// 👉 Reemplaza estos 3 valores con la información real del negocio
-const WHATSAPP_NUMBER = "593988705890"; // solo números, con código de país, sin '+' ni espacios
-const WHATSAPP_DISPLAY = "+593 98 870 5890"; // como se muestra al usuario
+const WHATSAPP_NUMBER = "5930999369105"; // solo números, con código de país, sin '+' ni espacios
+const WHATSAPP_DISPLAY = "+593 99 993 69105"; // como se muestra al usuario
 const MAPS_URL = "https://maps.app.goo.gl/FiuXBs5VQ9qVUtFo7?g_st=ic";
 const Footer: React.FC = () => {
   const pathname = usePathname();
@@ -57,14 +56,14 @@ const Footer: React.FC = () => {
 
             {/* Columna 1: Información de la tienda */}
             <div className="flex flex-col items-center md:items-start text-center md:text-left gap-1">
-              <span className="text-base font-bold tracking-wide text-white">
-                Juliana Basics
+              <span className="text-base font-bold tracking-wide" style={{ color: "var(--color-ink)" }}>
+                Cálido Flower
               </span>
-              <span className="text-xs text-[var(--textSecondary)]">
-                Moda &amp; Outfits
+              <span className="text-xs" style={{ color: "var(--color-ink-soft)" }}>
+                Florería &amp; Regalos Personalizados
               </span>
-              <p className="text-xs text-[var(--textSecondary)] mt-1 max-w-[220px]">
-                Encuentra las últimas tendencias en ropa y accesorios, pensadas para cada estilo.
+              <p className="text-xs mt-1 max-w-[220px]" style={{ color: "var(--color-ink-soft)" }}>
+                Flores, globos y regalos personalizados para hacer especial cada ocasión.
               </p>
             </div>
 
@@ -94,7 +93,10 @@ const Footer: React.FC = () => {
                 href={`https://wa.me/${WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-2 text-xs text-[var(--textSecondary)] hover:text-white transition-colors"
+                className="flex items-center gap-2 text-xs transition-colors"
+                style={{ color: "var(--color-ink-soft)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-ink)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-ink-soft)")}
                 onClick={() => trackLinkClick().catch(console.error)}
               >
                 <IconWhatsApp />
@@ -105,11 +107,14 @@ const Footer: React.FC = () => {
                 href={MAPS_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-2 text-xs text-[var(--textSecondary)] hover:text-white transition-colors"
+                className="flex items-center gap-2 text-xs transition-colors"
+                style={{ color: "var(--color-ink-soft)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-ink)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-ink-soft)")}
                 onClick={() => trackLinkClick().catch(console.error)}
               >
                 <IconLocation />
-                <span>ɢʏᴇ - ᴀʟʙᴏʀᴀᴅᴀ 𝟪ᴠᴀ ᴇᴛᴀᴘᴀ</span>
+                <span>Urdesa - Guayaquil, Ecuador</span>
               </a>
             </div>
           </div>
@@ -121,7 +126,7 @@ const Footer: React.FC = () => {
         {/* Copyright row */}
         <div className={styles.ftCopyRow}>
           <p className={styles.ftCopyText}>
-            © {new Date().getFullYear()} Juliana Basics 2026. Todos los derechos reservados.
+            © {new Date().getFullYear()} Cálido Flower. Todos los derechos reservados.
           </p>
           <div className={styles.ftCopyRight}>
             <div className={styles.ftBadge}>

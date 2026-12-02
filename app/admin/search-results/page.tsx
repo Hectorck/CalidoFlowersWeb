@@ -9,24 +9,25 @@ import { productMatches } from "../../lib/search-utils";
 export default function SearchResultsPage() {
   const [productos, setProductos] = useState([]);
   const [orden, setOrden] = useState("newest");
-  const [marca, setMarca] = useState("");
-  const [marcas, setMarcas] = useState([]);
+  const [tipoFlor, setTipoFlor] = useState("");
+  const [tiposFlores, setTiposFlores] = useState([]);
   const searchParams = useSearchParams();
   const query = searchParams?.get("query") || "";
 
   useEffect(() => {
     obtenerProductos().then(prods => {
       setProductos(prods);
-      // Extraer marcas únicas
-      const marcasUnicas = Array.from(new Set(prods.map(p => p.marca).filter(Boolean)));
-      setMarcas(marcasUnicas);
+      // Extraer tipos de flores únicos
+      const tiposFloresUnicos = Array.from(new Set(prods.flatMap(p => p.tiposFlores || []).filter(Boolean)));
+      setTiposFlores(tiposFloresUnicos);
     });
   }, []);
 
   // Filtros
   let productosFiltrados = productos.filter(p => {
     if (!query.trim()) return false; // Si no hay query, no mostrar nada
-    return productMatches(p, query);
+    const coincideTipoFlor = !tipoFlor || (p.tiposFlores && p.tiposFlores.includes(tipoFlor));
+    return productMatches(p, query) && coincideTipoFlor;
   });
   if (orden === "price-low") productosFiltrados = productosFiltrados.sort((a, b) => a.precio - b.precio);
   if (orden === "price-high") productosFiltrados = productosFiltrados.sort((a, b) => b.precio - a.precio);
@@ -59,9 +60,9 @@ export default function SearchResultsPage() {
               <option value="price-high">Mayor Precio</option>
               {/* <option value="popular">Más Popular</option> */}
             </select>
-            <select className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" value={marca} onChange={e => setMarca(e.target.value)}>
-              <option value="">Todas las marcas</option>
-              {marcas.map(m => <option key={m} value={m}>{m}</option>)}
+            <select className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm" value={tipoFlor} onChange={e => setTipoFlor(e.target.value)}>
+              <option value="">Todos los tipos</option>
+              {tiposFlores.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
         </div>

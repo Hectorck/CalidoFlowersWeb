@@ -16,17 +16,21 @@ import { productMatches } from "../lib/search-utils";
 import { isWebViewOrLowPerformance } from "../lib/webview-detect";
 
 // ─────────────────────────────────────────────
-// Paleta de marca — Tienda Virtual
+// Paleta de marca — Cálido Flower
+// Fondos claros (crema / rosa / amarillo / salvia); la tinta oscura solo en textos
 // ─────────────────────────────────────────────
 const BRAND = {
-  bg: "var(--primary)",
-  bgSoft: "var(--bgSecondary)",
-  gold: "var(--secondary)",
-  goldBright: "var(--secondaryHover)",
+  bg: "color-mix(in srgb, var(--background) 94%, transparent)",
+  bgSolid: "var(--background)",
+  bgSoft: "var(--card)",
+  accent: "var(--color-sage-dark)",       // iconos decorativos
+  blush: "var(--primary)",                // rosa de marca
+  butter: "var(--secondary)",             // amarillo de marca
   border: "var(--border)",
   borderSoft: "color-mix(in srgb, var(--border) 70%, transparent)",
-  white: "var(--primaryForeground)",
-  textMuted: "color-mix(in srgb, var(--primaryForeground) 80%, transparent)",
+  text: "var(--foreground)",              // tinta, solo texto
+  textMuted: "var(--textSecondary)",
+  inputBg: "color-mix(in srgb, var(--primary) 22%, var(--background))",
 };
 
 // ─────────────────────────────────────────────
@@ -53,8 +57,8 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
       {categorias.map((cat) => (
         <div key={cat.id}>
           <button
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"
-            style={{ color: BRAND.white }}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-primary/40"
+            style={{ color: BRAND.text }}
             onClick={() =>
               setOpenCat(openCat === cat.id ? null : cat.id)
             }
@@ -62,7 +66,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
             <span className="flex items-center gap-2">
               {cat.icono && (
                 <span className="material-icons-round text-base"
-                  style={{ color: BRAND.gold }}>
+                  style={{ color: BRAND.accent }}>
                   {cat.icono}
                 </span>
               )}
@@ -72,7 +76,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
               <span
                 className="material-icons-round text-sm transition-transform duration-200"
                 style={{
-                  color: BRAND.white,
+                  color: BRAND.text,
                   transform: openCat === cat.id ? "rotate(180deg)" : "rotate(0deg)",
                 }}
               >
@@ -83,14 +87,14 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
 
           {cat.subcategorias?.length > 0 && openCat === cat.id && (
             <div className="ml-4 mb-1 rounded-xl overflow-hidden border"
-              style={{ borderColor: BRAND.border }}>
+              style={{ borderColor: BRAND.border, background: BRAND.bgSoft }}>
               {cat.subcategorias.map((sub: any) => (
                 <div key={sub.id}>
                   {sub.subcategorias?.length > 0 ? (
                     <>
                       <button
-                        className="w-full flex items-center justify-between px-3 py-2 text-sm transition-shadow hover:shadow-sm rounded-md"
-                        style={{ color: BRAND.white }}
+                        className="w-full flex items-center justify-between px-3 py-2 text-sm transition-colors hover:bg-primary/30 rounded-md"
+                        style={{ color: BRAND.text }}
                         onClick={() =>
                           setOpenSub(openSub === sub.id ? null : sub.id)
                         }
@@ -99,7 +103,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
                         <span
                           className="material-icons-round text-sm transition-transform duration-200"
                           style={{
-                            color: BRAND.white,
+                            color: BRAND.text,
                             transform:
                               openSub === sub.id
                                 ? "rotate(180deg)"
@@ -116,7 +120,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
                             <a
                               key={subsub.id}
                               href={`${basePath}?cat=${cat.id}&sub=${sub.id}&subsub=${subsub.id}`}
-                              className="block px-4 py-2 text-xs transition-colors"
+                              className="block px-4 py-2 text-xs transition-colors hover:bg-primary/30"
                               style={{ color: BRAND.textMuted }}
                             >
                               {subsub.nombre}
@@ -128,8 +132,8 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
                   ) : (
                     <a
                       href={`${basePath}?cat=${cat.id}&sub=${sub.id}`}
-                      className="block px-3 py-2 text-sm transition-shadow hover:shadow-sm rounded-md"
-                      style={{ color: BRAND.white }}
+                      className="block px-3 py-2 text-sm transition-colors hover:bg-primary/30 rounded-md"
+                      style={{ color: BRAND.text }}
                     >
                       {sub.nombre}
                     </a>
@@ -143,7 +147,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
             <a
               href={`${basePath}?cat=${cat.id}`}
               className="block px-3 py-2 text-sm"
-              style={{ color: BRAND.white }}
+              style={{ color: BRAND.text }}
             >
               {cat.nombre}
             </a>
@@ -292,6 +296,34 @@ export const Navbar = () => {
     setSuggestions([]);
   };
 
+  // Marca: "Cálido" con "FLOWER" pequeño y espaciado, como el logotipo
+  const BrandMark = ({ compact = false }: { compact?: boolean }) => (
+    <span className="flex flex-col items-center leading-none whitespace-nowrap">
+      <span
+        className="font-heading"
+        style={{
+          color: BRAND.text,
+          fontSize: compact ? "1.25rem" : undefined,
+          letterSpacing: "0.01em",
+        }}
+      >
+        <span className={compact ? "" : "text-2xl sm:text-3xl"}>Cálido</span>
+      </span>
+      <span
+        className="uppercase"
+        style={{
+          color: BRAND.textMuted,
+          fontSize: compact ? "0.5rem" : "0.6rem",
+          letterSpacing: "0.38em",
+          marginTop: 3,
+          paddingLeft: "0.38em",
+        }}
+      >
+        Flower
+      </span>
+    </span>
+  );
+
   return (
     <>
 
@@ -302,11 +334,11 @@ export const Navbar = () => {
         {/* ── Header principal ── */}
         <div
           className="relative flex items-center justify-between gap-4 px-4 py-2 lg:px-6 lg:py-2"
-          style={{ color: BRAND.white }}
+          style={{ color: BRAND.text }}
         >
           <div className="flex items-center gap-3 shrink-0">
             <button
-              className="lg:hidden p-2 rounded-xl transition-colors text-white hover:bg-white/10"
+              className="lg:hidden p-2 rounded-xl transition-colors text-foreground hover:bg-primary/40"
               onClick={() => setMobileOpen(true)}
               aria-label="Abrir menú"
             >
@@ -318,7 +350,7 @@ export const Navbar = () => {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className="px-3 py-2 rounded-xl text-sm font-medium text-white transition-colors hover:bg-white/10 whitespace-nowrap text-body"
+                  className="px-3 py-2 rounded-xl text-xxl font-medium text-foreground transition-colors hover:bg-primary/40 whitespace-nowrap text-body"
                 >
                   {link.label}
                 </Link>
@@ -330,14 +362,10 @@ export const Navbar = () => {
           <div className="absolute inset-y-0 left-1/2 transform -translate-x-1/2 flex items-center pointer-events-none">
             <a
               href={user ? "/admin" : "/"}
-              className="flex items-center gap-2 shrink-0 text-white pointer-events-auto"
+              className="flex items-center gap-2 shrink-0 pointer-events-auto"
+              aria-label="Cálido Flower — Inicio"
             >
-              <span
-                className="font-heading whitespace-nowrap text-xl sm:text-2xl"
-                style={{ letterSpacing: "0.12em", color: BRAND.white }}
-              >
-                JULIANA <span style={{ color: BRAND.gold }}>BASICS</span>
-              </span>
+              <BrandMark />
             </a>
           </div>
 
@@ -346,7 +374,7 @@ export const Navbar = () => {
               {!searchOpen ? (
                 <button
                   type="button"
-                  className="flex items-center justify-center w-10 h-10 rounded-xl text-white transition-colors hover:bg-white/10"
+                  className="flex items-center justify-center w-10 h-10 rounded-xl text-foreground transition-colors hover:bg-primary/40"
                   onClick={() => setSearchOpen(true)}
                   aria-label="Buscar"
                 >
@@ -355,14 +383,14 @@ export const Navbar = () => {
               ) : (
                 <form
                   className="absolute right-0 top-1/2 transform -translate-y-1/2 w-[min(75vw,300px)] md:w-[min(92vw,420px)] rounded-2xl border shadow-2xl z-50 overflow-hidden text-body"
-                  style={{ background: "#ffffff", borderColor: "rgba(17,24,39,0.12)" }}
+                  style={{ background: BRAND.bgSoft, borderColor: BRAND.border }}
                   onSubmit={(e) => { e.preventDefault(); handleSearch(); }}
                 >
                   <div
                     className="flex items-center gap-2 px-3 py-2 border-b"
-                    style={{ background: "#f8fafc", borderColor: "rgba(17,24,39,0.08)" }}
+                    style={{ background: BRAND.inputBg, borderColor: BRAND.border }}
                   >
-                    <span className="material-icons-round text-lg" style={{ color: "#64748b" }}>
+                    <span className="material-icons-round text-lg" style={{ color: BRAND.textMuted }}>
                       search
                     </span>
                     <input
@@ -370,7 +398,7 @@ export const Navbar = () => {
                       type="text"
                       placeholder="Buscar un producto..."
                       className="bg-transparent outline-none text-sm flex-1 text-body"
-                      style={{ color: "#0f172a", minWidth: 140 }}
+                      style={{ color: BRAND.text, minWidth: 140 }}
                       autoComplete="off"
                       value={searchValue}
                       onChange={(e) => setSearchValue(e.target.value)}
@@ -383,7 +411,7 @@ export const Navbar = () => {
                         setSearchOpen(false);
                       }}
                       className="rounded-full p-1 transition-colors"
-                      style={{ color: "#64748b" }}
+                      style={{ color: BRAND.textMuted }}
                       aria-label="Cerrar búsqueda"
                     >
                       <span className="material-icons-round text-base">close</span>
@@ -393,7 +421,7 @@ export const Navbar = () => {
                   {searchValue.trim() && (
                     <div className="max-h-75 overflow-y-auto">
                       {searchLoading ? (
-                        <div className="p-4 text-center text-sm" style={{ color: "#64748b" }}>
+                        <div className="p-4 text-center text-sm" style={{ color: BRAND.textMuted }}>
                           Buscando...
                         </div>
                       ) : suggestions.length > 0 ? (
@@ -404,8 +432,8 @@ export const Navbar = () => {
                             <a
                               key={prod.id}
                               href={href}
-                              className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm hover:bg-slate-50 text-body"
-                              style={{ color: "#0f172a" }}
+                              className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm hover:bg-primary/30 text-body"
+                              style={{ color: BRAND.text }}
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => {
                                 setSearchOpen(false);
@@ -420,16 +448,16 @@ export const Navbar = () => {
                                 />
                               )}
                               <span className="truncate flex-1">{prod.nombre}</span>
-                              {prod.marca && (
-                                <span className="text-xs shrink-0" style={{ color: "#64748b" }}>
-                                  {prod.marca}
+                              {prod.tiposFlores && prod.tiposFlores.length > 0 && (
+                                <span className="text-xs shrink-0" style={{ color: BRAND.textMuted }}>
+                                  {prod.tiposFlores[0]}
                                 </span>
                               )}
                             </a>
                           );
                         })
                       ) : (
-                        <div className="p-4 text-center text-sm" style={{ color: "#64748b" }}>
+                        <div className="p-4 text-center text-sm" style={{ color: BRAND.textMuted }}>
                           Sin resultados
                         </div>
                       )}
@@ -441,7 +469,7 @@ export const Navbar = () => {
             <div className="relative flex flex-col items-center">
               <a
                 href={user ? "/admin/cart" : "/cart"}
-                className="flex items-center justify-center px-1 rounded-xl transition-colors text-white hover:bg-white/10"
+                className="flex items-center justify-center px-1 rounded-xl transition-colors text-foreground hover:bg-primary/40"
                 aria-label="Carrito"
                 data-onboarding="carrito"
               >
@@ -449,7 +477,7 @@ export const Navbar = () => {
                 {carrito && carrito.length > 0 && (
                   <span
                     className="absolute -top-2 -right-2 text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 z-10"
-                    style={{ background: BRAND.gold, color: "#0d0d0d", borderColor: BRAND.bg }}
+                    style={{ background: BRAND.blush, color: BRAND.text, borderColor: BRAND.bgSolid }}
                   >
                     {carrito.length}
                   </span>
@@ -470,10 +498,10 @@ export const Navbar = () => {
                       src={user.photoURL}
                       alt="Foto de perfil"
                       className="w-9 h-9 rounded-full object-cover border-2"
-                      style={{ borderColor: BRAND.gold }}
+                      style={{ borderColor: BRAND.blush }}
                     />
                   ) : (
-                    <span className="material-icons-round text-3xl text-white">
+                    <span className="material-icons-round text-3xl text-foreground">
                       account_circle
                     </span>
                   )}
@@ -482,25 +510,25 @@ export const Navbar = () => {
                 {userMenu && (
                   <div
                     className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden z-50"
-                    style={{ background: "#ffffff", borderColor: "rgba(17,24,39,0.12)" }}
+                    style={{ background: BRAND.bgSoft, borderColor: BRAND.border }}
                   >
                     <a
                       href="/admin/perfil"
-                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors text-slate-900 hover:bg-slate-50 text-body"
+                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors text-foreground hover:bg-primary/30 text-body"
                     >
                       <span className="material-icons-round text-base">person_outline</span>
                       Perfil
                     </a>
                     <a
                       href="/admin/config"
-                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors text-slate-900 hover:bg-slate-50 text-body"
+                      className="flex items-center gap-2 px-4 py-3 text-sm transition-colors text-foreground hover:bg-primary/30 text-body"
                     >
                       <span className="material-icons-round text-base">tune</span>
                       Configuración
                     </a>
-                    <div className="border-t" style={{ borderColor: "rgba(17,24,39,0.12)" }} />
+                    <div className="border-t" style={{ borderColor: BRAND.border }} />
                     <button
-                      className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left text-red-500 font-medium transition-colors hover:bg-slate-50 text-body"
+                      className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left text-red-500 font-medium transition-colors hover:bg-primary/30 text-body"
                       onClick={async () => {
                         const { logoutUser } = await import("../lib/firebase-auth");
                         await logoutUser();
@@ -530,14 +558,14 @@ export const Navbar = () => {
               {cat.subcategorias?.length > 0 ? (
                 <button
                   onClick={() => setOpenCatId(openCatId === cat.id ? null : cat.id)}
-                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-shadow rounded-xl hover:shadow-sm text-white"
+                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors rounded-xl hover:bg-primary/40 text-foreground"
                 >
                   {cat.icono && (
-                    <span className="material-icons-round" style={{ fontSize: 15, color: BRAND.gold }}>{cat.icono}</span>
+                    <span className="material-icons-round" style={{ fontSize: 15, color: BRAND.accent }}>{cat.icono}</span>
                   )}
-                  <span className="text-white">{cat.nombre}</span>
+                  <span className="text-foreground">{cat.nombre}</span>
                   <span
-                    className="material-icons-round text-white transition-transform duration-200"
+                    className="material-icons-round text-foreground transition-transform duration-200"
                     style={{ fontSize: 14, transform: openCatId === cat.id ? "rotate(180deg)" : "rotate(0deg)" }}
                   >
                     arrow_drop_down
@@ -546,19 +574,19 @@ export const Navbar = () => {
               ) : (
                 <Link
                   href={`${basePath}?cat=${cat.id}`}
-                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-shadow rounded-xl hover:shadow-sm text-white"
+                  className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors rounded-xl hover:bg-primary/40 text-foreground"
                 >
                   {cat.icono && (
-                    <span className="material-icons-round" style={{ fontSize: 15, color: BRAND.gold }}>{cat.icono}</span>
+                    <span className="material-icons-round" style={{ fontSize: 15, color: BRAND.accent }}>{cat.icono}</span>
                   )}
-                  <span className="text-white">{cat.nombre}</span>
+                  <span className="text-foreground">{cat.nombre}</span>
                 </Link>
               )}
 
               {/* Dropdown nivel 1 */}
               {cat.subcategorias?.length > 0 && (
                 <div
-                  className="absolute left-0 top-full min-w-52 rounded-2xl border hover:text-black shadow-xl py-1.5 z-50"
+                  className="absolute left-0 top-full min-w-52 rounded-2xl border shadow-xl py-1.5 z-50"
                   style={{
                     background: BRAND.bgSoft,
                     borderColor: BRAND.border,
@@ -579,12 +607,12 @@ export const Navbar = () => {
                         <>
                           <button
                             onClick={() => setOpenSubId(openSubId === sub.id ? null : sub.id)}
-                            className="w-full flex items-center justify-between px-4 py-2.5 text-sm transition-shadow hover:shadow-sm rounded-md"
+                            className="w-full flex items-center justify-between px-4 py-2.5 text-sm transition-colors hover:bg-primary/30 rounded-md"
                           >
-                            <span style={{ color: BRAND.white }} className="group-hover/sub:opacity-80 transition-opacity">{sub.nombre}</span>
+                            <span style={{ color: BRAND.text }}>{sub.nombre}</span>
                             <span
                               className="material-icons-round text-sm transition-transform duration-200"
-                              style={{ color: BRAND.gold, transform: openSubId === sub.id ? "rotate(90deg)" : "rotate(0deg)" }}
+                              style={{ color: BRAND.accent, transform: openSubId === sub.id ? "rotate(90deg)" : "rotate(0deg)" }}
                             >
                               chevron_right
                             </span>
@@ -606,10 +634,10 @@ export const Navbar = () => {
                               <Link
                                 key={subsub.id}
                                 href={`${basePath}?cat=${cat.id}&sub=${sub.id}&subsub=${subsub.id}`}
-                                className="block px-4 py-2.5 text-sm transition-colors"
-                                style={{ color: BRAND.white }}
+                                className="block px-4 py-2.5 text-sm transition-colors hover:bg-primary/30"
+                                style={{ color: BRAND.text }}
                               >
-                                <span className="hover:opacity-80">{subsub.nombre}</span>
+                                {subsub.nombre}
                               </Link>
                             ))}
                           </div>
@@ -617,10 +645,10 @@ export const Navbar = () => {
                       ) : (
                         <Link
                           href={`${basePath}?cat=${cat.id}&sub=${sub.id}`}
-                          className="block px-4 py-2.5 text-sm transition-shadow hover:shadow-sm rounded-md"
-                          style={{ color: BRAND.white }}
+                          className="block px-4 py-2.5 text-sm transition-colors hover:bg-primary/30 rounded-md"
+                          style={{ color: BRAND.text }}
                         >
-                          <span className="group-hover/sub:opacity-80 transition-opacity">{sub.nombre}</span>
+                          {sub.nombre}
                         </Link>
                       )}
                     </div>
@@ -635,12 +663,12 @@ export const Navbar = () => {
       {/* ══════════════════ MOBILE DRAWER ══════════════════ */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm mb-12"
+          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm mb-12"
           onClick={() => setMobileOpen(false)}
         >
           <div
             className="absolute left-0 top-0 w-[85vw] max-w-xs max-h-[calc(100vh-80px)] overflow-y-auto shadow-2xl flex flex-col"
-            style={{ background: BRAND.bg, color: BRAND.white }}
+            style={{ background: BRAND.bgSolid, color: BRAND.text }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header drawer */}
@@ -648,16 +676,12 @@ export const Navbar = () => {
               className="flex items-center justify-between px-5 py-4 border-b"
               style={{ borderColor: BRAND.border }}
             >
-              <span
-                className="font-bold text-base"
-                style={{ color: BRAND.white, letterSpacing: "0.08em" }}
-              >
-                JULIANA <span style={{ color: BRAND.gold }}>BASICS</span>
-              </span>
+              <BrandMark compact />
               <button
                 onClick={() => setMobileOpen(false)}
-                className="p-1.5 rounded-xl transition-colors"
-                style={{ color: BRAND.white }}
+                className="p-1.5 rounded-xl transition-colors hover:bg-primary/40"
+                style={{ color: BRAND.text }}
+                aria-label="Cerrar menú"
               >
                 <span className="material-icons-round text-xl">close</span>
               </button>
@@ -667,7 +691,7 @@ export const Navbar = () => {
               {/* Búsqueda móvil */}
               <form
                 className="relative flex items-center gap-2 px-3 py-2 rounded-xl border mb-3"
-                style={{ background: "rgba(201, 162, 39, 0.08)", borderColor: BRAND.border }}
+                style={{ background: BRAND.inputBg, borderColor: BRAND.border }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (searchValue.trim()) {
@@ -676,7 +700,7 @@ export const Navbar = () => {
                   }
                 }}
               >
-                <span className="material-icons-round text-lg" style={{ color: BRAND.white }}>
+                <span className="material-icons-round text-lg" style={{ color: BRAND.textMuted }}>
                   search
                 </span>
                 <input
@@ -684,7 +708,7 @@ export const Navbar = () => {
                   type="text"
                   placeholder="Buscar productos..."
                   className="bg-transparent outline-none text-sm flex-1"
-                  style={{ color: BRAND.white }}
+                  style={{ color: BRAND.text }}
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   autoComplete="off"
@@ -694,14 +718,14 @@ export const Navbar = () => {
                   <div
                     className="absolute left-0 top-full mt-1 w-full rounded-xl border shadow-xl z-50 overflow-hidden"
                     style={{
-                      background: BRAND.bg,
+                      background: BRAND.bgSoft,
                       borderColor: BRAND.border,
                       maxHeight: 300,
                       overflowY: "auto",
                     }}
                   >
                     {searchLoading ? (
-                      <div className="p-4 text-center text-sm" style={{ color: BRAND.white }}>
+                      <div className="p-4 text-center text-sm" style={{ color: BRAND.textMuted }}>
                         Buscando...
                       </div>
                     ) : suggestions.length > 0 ? (
@@ -712,8 +736,8 @@ export const Navbar = () => {
                           <a
                             key={prod.id}
                             href={href}
-                            className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm"
-                            style={{ color: BRAND.white }}
+                            className="flex items-center gap-3 px-4 py-2.5 transition-colors text-sm hover:bg-primary/30"
+                            style={{ color: BRAND.text }}
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
                               setMobileOpen(false);
@@ -728,16 +752,16 @@ export const Navbar = () => {
                               />
                             )}
                             <span className="truncate flex-1">{prod.nombre}</span>
-                            {prod.marca && (
+                            {prod.tiposFlores && prod.tiposFlores.length > 0 && (
                               <span className="text-xs shrink-0" style={{ color: BRAND.textMuted }}>
-                                {prod.marca}
+                                {prod.tiposFlores[0]}
                               </span>
                             )}
                           </a>
                         );
                       })
                     ) : (
-                      <div className="p-4 text-center text-sm" style={{ color: BRAND.white }}>
+                      <div className="p-4 text-center text-sm" style={{ color: BRAND.textMuted }}>
                         Sin resultados
                       </div>
                     )}
@@ -750,8 +774,8 @@ export const Navbar = () => {
                 <a
                   key={link.href}
                   href={link.href}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"
-                  style={{ color: BRAND.white }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-primary/40"
+                  style={{ color: BRAND.text }}
                 >
                   {link.label}
                 </a>
@@ -766,22 +790,22 @@ export const Navbar = () => {
                 <>
                   <a
                     href="/admin/perfil"
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors"
-                    style={{ color: BRAND.white }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors hover:bg-primary/40"
+                    style={{ color: BRAND.text }}
                   >
                     <span className="material-icons-round text-base">person</span>
                     Perfil
                   </a>
                   <a
                     href="/admin/config"
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors"
-                    style={{ color: BRAND.white }}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors hover:bg-primary/40"
+                    style={{ color: BRAND.text }}
                   >
                     <span className="material-icons-round text-base">settings</span>
                     Configuración
                   </a>
                   <button
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-500 font-medium transition-colors"
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-500 font-medium transition-colors hover:bg-primary/40"
                     onClick={async () => {
                       const { logoutUser } = await import("../lib/firebase-auth");
                       await logoutUser();

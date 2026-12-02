@@ -45,8 +45,8 @@ const cardStyles = `
   }
 
   .pc-card:hover {
-    border-color: var(--secondary);
-    box-shadow: 0 8px 40px color-mix(in srgb, var(--primary) 14%, transparent);
+    border-color: var(--color-blush);
+    box-shadow: 0 8px 40px color-mix(in srgb, var(--color-blush) 14%, transparent);
   }
 
   /* Desactivar hover en dispositivos táctiles para mejorar rendimiento */
@@ -90,8 +90,8 @@ const cardStyles = `
     top: 10px;
     left: 10px;
     z-index: 10;
-    background: var(--secondary);
-    color: var(--secondaryForeground);
+    background: var(--color-butter);
+    color: var(--color-ink);
     font-family: 'Barlow', sans-serif;
     font-size: 10px;
     font-weight: 700;
@@ -105,7 +105,7 @@ const cardStyles = `
     position: absolute;
     inset: 0;
     z-index: 10;
-    background: rgba(245,245,243,0.72);
+    background: rgba(246,240,232,0.72);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -117,7 +117,7 @@ const cardStyles = `
     font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--mutedForeground);
+    color: var(--color-ink-soft);
     background: var(--card);
     border: 1px solid var(--border);
     padding: 5px 12px;
@@ -148,8 +148,8 @@ const cardStyles = `
   .pc-fav.is-fav {
     opacity: 1;
     transform: scale(1);
-    background: var(--secondary);
-    color: var(--secondaryForeground);
+    background: var(--color-blush);
+    color: var(--color-ink);
   }
 
   .pc-card:hover .pc-fav {
@@ -159,8 +159,8 @@ const cardStyles = `
 
   /* ── barra info inferior — estilo imagen: negro total ── */
   .pc-info {
-    background: var(--primary);
-    color: var(--primaryForeground);
+    background: var(--color-blush);
+    color: var(--color-ink);
     padding: 10px 12px 12px;
     display: flex;
     flex-direction: column;
@@ -181,7 +181,7 @@ const cardStyles = `
     font-weight: 600;
     font-size: 13px;
     line-height: 1.3;
-    color: #ffffff;
+    color: var(--color-ink);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -189,7 +189,7 @@ const cardStyles = `
     text-decoration: underline;
     text-underline-offset: 2px;
     text-decoration-thickness: 1px;
-    text-decoration-color: rgba(255,255,255,0.35);
+    text-decoration-color: rgba(42,36,33,0.35);
     min-height: 2.6em;
     max-height: 2.6em;
     align-items: flex-start;
@@ -216,7 +216,7 @@ const cardStyles = `
     font-family: 'Barlow', sans-serif;
     font-weight: 700;
     font-size: 13px;
-    color: #ffffff;
+    color: var(--color-ink);
     letter-spacing: 0.02em;
   }
 
@@ -230,7 +230,7 @@ const cardStyles = `
     font-family: 'Barlow', sans-serif;
     font-weight: 400;
     font-size: 11px;
-    color: rgba(255,255,255,0.35);
+    color: rgba(42,36,33,0.35);
     text-decoration: line-through;
   }
 
@@ -254,9 +254,9 @@ const cardStyles = `
     justify-content: center;
     gap: 5px;
     height: 30px;
-    border: 1px solid rgba(255,255,255,0.2);
+    border: 1px solid rgba(42,36,33,0.2);
     background: transparent;
-    color: #fff;
+    color: var(--color-ink);
     font-family: 'Barlow', sans-serif;
     font-size: 10px;
     font-weight: 600;
@@ -268,8 +268,8 @@ const cardStyles = `
   }
 
   .pc-btn-cart:hover:not(:disabled) {
-    background: rgba(255,255,255,0.1);
-    border-color: rgba(255,255,255,0.5);
+    background: rgba(42,36,33,0.1);
+    border-color: rgba(42,36,33,0.5);
   }
 
   .pc-btn-cart:disabled {
@@ -278,8 +278,8 @@ const cardStyles = `
   }
 
   .pc-btn-cart.in-cart {
-    border-color: var(--secondary);
-    color: var(--secondary);
+    border-color: var(--color-butter);
+    color: var(--color-ink);
   }
 
   .pc-btn-eye {
@@ -289,17 +289,17 @@ const cardStyles = `
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(255,255,255,0.2);
+    border: 1px solid rgba(42,36,33,0.2);
     background: transparent;
-    color: #fff;
+    color: var(--color-ink);
     border-radius: 2px;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s;
   }
 
   .pc-btn-eye:hover {
-    background: rgba(255,255,255,0.1);
-    border-color: rgba(255,255,255,0.5);
+    background: rgba(42,36,33,0.1);
+    border-color: rgba(42,36,33,0.5);
   }
 `;
 

@@ -1,8 +1,24 @@
 .pdxFooter {
-  background: var(--primary);
-  color: var(--primaryForeground);
+  /* Crema con un toque rosa; la tinta oscura queda solo para textos */
+  background: color-mix(in srgb, var(--primary) 30%, var(--background));
+  color: var(--foreground);
+  border-top: 1px solid var(--border);
   position: relative;
   overflow: hidden;
+  isolation: isolate;
+}
+
+/* Textura floral acuarela de fondo (guardar en /public/textures/calido-floral.jpg) */
+.pdxFooter::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image: var(--texture-floral);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .ftGlowLeft {
@@ -12,7 +28,11 @@
   width: 420px;
   height: 420px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.18) 0%, transparent 70%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--secondary) 35%, transparent) 0%,
+    transparent 70%
+  );
   pointer-events: none;
 }
 
@@ -23,7 +43,11 @@
   width: 320px;
   height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.3) 0%, transparent 70%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--primary) 55%, transparent) 0%,
+    transparent 70%
+  );
   pointer-events: none;
 }
 
@@ -55,15 +79,16 @@
   height: 54px;
   width: auto;
   margin-bottom: 14px;
-  filter: brightness(0) invert(1);
-  opacity: 0.92;
+  /* El logo oscuro se ve bien sobre fondo claro: sin invertir */
+  filter: none;
+  opacity: 1;
   display: block;
 }
 
 .ftBrandDesc {
   font-size: 13px;
   line-height: 1.75;
-  color: #ffffff;
+  color: var(--foreground);
   max-width: 210px;
   font-family: var(--font-body-family);
   font-style: var(--font-body-style);
@@ -75,10 +100,10 @@
   font-family: var(--font-heading-family);
   font-style: var(--font-heading-style);
   font-size: 10px;
-  font-weight: var(--font-heading-weight);
+  font-weight: var(--font-body-weight-bold);
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--secondary);
+  color: var(--textSecondary);
   margin-bottom: 18px;
   display: block;
 }
@@ -94,7 +119,7 @@
 
 .ftLinks a {
   font-size: 13.5px;
-  color: #ffffff;
+  color: var(--foreground);
   text-decoration: none;
   font-family: var(--font-body-family);
   font-style: var(--font-body-style);
@@ -106,20 +131,20 @@
 }
 
 .ftLinks a:hover {
-  color: #ffffff;
+  color: var(--textSecondary);
 }
 
 .ftDot {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--secondaryHover);
+  background: var(--primaryHover);
   flex-shrink: 0;
   transition: background 0.18s;
 }
 
 .ftLinks a:hover .ftDot {
-  background: var(--secondary);
+  background: var(--secondaryHover);
 }
 
 .ftContactItem {
@@ -133,15 +158,15 @@
   font-size: 10px;
   font-family: var(--font-heading-family);
   font-style: var(--font-heading-style);
-  font-weight: var(--font-heading-weight);
+  font-weight: var(--font-body-weight-bold);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--secondary);
+  color: var(--textSecondary);
 }
 
 .ftContactVal {
   font-size: 13.5px;
-  color: #ffffff;
+  color: var(--foreground);
   font-family: var(--font-body-family);
   font-style: var(--font-body-style);
   font-weight: var(--font-body-weight);
@@ -150,14 +175,14 @@
 }
 
 a.ftContactVal:hover {
-  color: #fff;
+  color: var(--textSecondary);
 }
 
 .ftMapWrap {
   margin-top: 4px;
-  border-radius: 4px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(224, 161, 26, 0.25);
+  border: 1px solid var(--border);
   height: 160px;
 }
 
@@ -170,7 +195,7 @@ a.ftContactVal:hover {
 .ftMapInlineWrap {
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(224, 161, 26, 0.25);
+  border: 1px solid var(--border);
   height: 160px;
   margin-top: 16px;
 }
@@ -179,7 +204,8 @@ a.ftContactVal:hover {
   width: 100%;
   height: 100%;
   border: 0;
-  filter: saturate(0.2) brightness(0.7) hue-rotate(200deg);
+  /* Mapa suave y cálido en vez del filtro oscuro azulado */
+  filter: saturate(0.6) sepia(0.15);
 }
 
 .ftDivider {
@@ -189,8 +215,8 @@ a.ftContactVal:hover {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--secondary) 25%, transparent) 30%,
-    color-mix(in srgb, var(--secondary) 25%, transparent) 70%,
+    var(--border) 30%,
+    var(--border) 70%,
     transparent
   );
   margin: 0 32px;
@@ -221,7 +247,7 @@ a.ftContactVal:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  border-top: 1px solid rgba(224, 161, 26, 0.15);
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 560px) {
@@ -259,29 +285,30 @@ a.ftContactVal:hover {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #ffffff;
+  border: 1px solid var(--primaryHover);
+  color: var(--foreground);
   text-decoration: none;
   transition: all 0.18s;
-  background: transparent;
+  background: color-mix(in srgb, var(--background) 60%, transparent);
 }
 
 .ftSocials a:hover {
-  border-color: rgba(255, 255, 255, 0.7);
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--primaryHover);
+  color: var(--foreground);
+  background: var(--primary);
 }
 
 .ftPaymentsImg {
   height: 22px;
   width: auto;
-  opacity: 0.5;
-  filter: brightness(0) invert(1);
+  opacity: 0.8;
+  /* Íconos de pago en su color original o tinta, sin invertir a blanco */
+  filter: none;
 }
 
 .ftCopyText {
   font-size: 11.5px;
-  color: #cccccc;
+  color: var(--textSecondary);
   margin: 0;
 }
 
@@ -295,31 +322,31 @@ a.ftContactVal:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--secondary) 30%, var(--background));
+  border: 1px solid var(--border);
   border-radius: 20px;
   padding: 2px 10px;
   font-size: 10.5px;
-  color: #ffffff;
+  color: var(--foreground);
 }
 
 .ftBadgeDot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--secondary);
+  background: var(--secondaryHover);
   flex-shrink: 0;
 }
 
 .ftDevLink {
   font-size: 11.5px;
-  color: #ffffff;
+  color: var(--foreground);
   text-decoration: none;
   transition: color 0.18s;
 }
 
 .ftDevLink:hover {
-  color: var(--secondary);
+  color: var(--textSecondary);
 }
 
 .ftLegalWrap {
@@ -338,27 +365,27 @@ a.ftContactVal:hover {
   text-align: center;
   font-size: 14px;
   line-height: 1.6;
-  color: #9ca3af;
+  color: var(--textSecondary);
 }
 
 .ftLegalBrand {
   font-weight: 600;
   letter-spacing: 0.03em;
-  color: #d1d5db;
+  color: var(--foreground);
 }
 
 .ftLegalSeparator {
-  color: #6b7280;
+  color: var(--border);
 }
 
 .ftLegalLink {
-  color: #9ca3af;
+  color: var(--textSecondary);
   text-decoration: none;
   transition: color 0.2s ease;
 }
 
 .ftLegalLink:hover {
-  color: #e5e7eb;
+  color: var(--foreground);
 }
 
 .ftContactLogged {
