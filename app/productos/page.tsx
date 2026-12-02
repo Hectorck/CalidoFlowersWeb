@@ -606,18 +606,6 @@ function ProductosContent() {
       style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
     >
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Encabezado */}
-        <div className="mb-6 sm:mb-8">
-          <h1
-            className="mb-2 text-3xl font-bold sm:text-4xl"
-            style={{ fontFamily: "var(--font-heading-family)", color: "var(--color-ink)" }}
-          >
-            Nuestros Productos
-          </h1>
-          <p className="text-base" style={{ color: "var(--color-ink-soft)" }}>
-            Descubre nuestra selección de flores, globos y regalos personalizados
-          </p>
-        </div>
 
         {/* ───── Barra de filtros ───── */}
         <div

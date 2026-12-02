@@ -114,6 +114,13 @@ body {
   font-weight: var(--font-body-weight);
   font-size: calc(1rem * var(--font-body-scale));
   position: relative;
+  padding-bottom: 60px;
+}
+
+@media (min-width: 1024px) {
+  body {
+    padding-bottom: 0;
+  }
 }
 
 /* Textura de papel con grano: cubre toda la página, sin bloquear clics */

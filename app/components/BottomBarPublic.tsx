@@ -16,8 +16,16 @@ export default function BottomBarPublic() {
 
   return (
     <nav
-      className="lg:hidden fixed bottom-0 left-0 w-full border-t flex z-50"
-      style={{ background: "var(--primary)", borderColor: "var(--border)" }}
+      className="lg:hidden border-t flex"
+      style={{
+        background: "var(--primary)",
+        borderColor: "var(--border)",
+        zIndex: 9999,
+        position: "fixed",
+        bottom: 0,
+        left: 0,
+        width: "100%",
+      }}
     >
       <ul className="flex w-full justify-between items-center" style={{ color: "var(--primaryForeground)" }}>
         {publicItems.map((item) => {

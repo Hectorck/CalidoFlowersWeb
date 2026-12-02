@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { createPortal } from "react-dom";
 import InfoSlider from "./InfoSlider";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -166,8 +165,6 @@ export const Navbar = () => {
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
-  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number } | null>(null);
-  const userButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [openCatId, setOpenCatId] = useState<string | null>(null);
   const [openSubId, setOpenSubId] = useState<string | null>(null);
@@ -275,28 +272,6 @@ export const Navbar = () => {
     setSearchLoading(false);
   }, [searchValue, allProducts]);
 
-  useEffect(() => {
-    if (userMenu && userButtonRef.current) {
-      const rect = userButtonRef.current.getBoundingClientRect();
-      setMenuPosition({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
-    } else {
-      setMenuPosition(null);
-    }
-  }, [userMenu]);
-
-  useEffect(() => {
-    if (userMenu) {
-      const handleOutsideClick = (e: MouseEvent) => {
-        const target = e.target as HTMLElement;
-        if (!target.closest('[data-onboarding="usuario"]') && !target.closest('[data-menu="user-menu"]')) {
-          setUserMenu(false);
-        }
-      };
-      document.addEventListener('mousedown', handleOutsideClick);
-      return () => document.removeEventListener('mousedown', handleOutsideClick);
-    }
-  }, [userMenu]);
-
   if (!mounted) return null;
 
   const isAdmin = user?.role === "admin";
@@ -353,12 +328,12 @@ export const Navbar = () => {
     <>
 
       <nav
-        className="sticky top-0 z-40 border-b py-3 shadow-sm backdrop-blur-md overflow-visible"
-        style={{ background: BRAND.bg, borderColor: BRAND.border }}
+        className="sticky top-0 border-b py-3 shadow-sm backdrop-blur-md overflow-visible"
+        style={{ background: BRAND.bg, borderColor: BRAND.border, zIndex: 9999 }}
       >
         {/* ── Header principal ── */}
         <div
-          className="relative flex items-center justify-between gap-4 px-4 py-2 lg:px-6 lg:py-2"
+          className="relative flex items-center justify-between gap-4 px-4 py-2 lg:px-6 lg:py-2 overflow-visible"
           style={{ color: BRAND.text }}
         >
           <div className="flex items-center gap-3 shrink-0">
@@ -511,9 +486,8 @@ export const Navbar = () => {
             </div>
 
             {user ? (
-              <div className="relative overflow-visible">
+              <div className="relative" style={{ zIndex: 1000 }}>
                 <button
-                  ref={userButtonRef}
                   className="rounded-full transition-opacity hover:opacity-80"
                   onClick={() => setUserMenu(!userMenu)}
                   title="Opciones de usuario"
@@ -533,15 +507,13 @@ export const Navbar = () => {
                   )}
                 </button>
 
-                {userMenu && menuPosition && typeof window !== 'undefined' && createPortal(
+                {userMenu && (
                   <div
-                    className="fixed w-48 rounded-2xl border shadow-xl overflow-hidden z-[100]"
-                    data-menu="user-menu"
+                    className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden"
                     style={{
                       background: BRAND.bgSoft,
                       borderColor: BRAND.border,
-                      top: menuPosition.top,
-                      right: menuPosition.right,
+                      zIndex: 9999,
                     }}
                   >
                     <a
@@ -571,8 +543,7 @@ export const Navbar = () => {
                       <span className="material-icons-round text-base">logout</span>
                       Cerrar sesión
                     </button>
-                  </div>,
-                  document.body
+                  </div>
                 )}
               </div>
             ) : null}
@@ -696,12 +667,13 @@ export const Navbar = () => {
       {/* ══════════════════ MOBILE DRAWER ══════════════════ */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm mb-12"
+          className="fixed inset-0 bg-black/30 backdrop-blur-sm mb-12"
+          style={{ zIndex: 9999 }}
           onClick={() => setMobileOpen(false)}
         >
           <div
             className="absolute left-0 top-0 w-[85vw] max-w-xs max-h-[calc(100vh-80px)] overflow-y-auto shadow-2xl flex flex-col"
-            style={{ background: BRAND.bgSolid, color: BRAND.text }}
+            style={{ background: BRAND.bgSolid, color: BRAND.text, zIndex: 10000 }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header drawer */}

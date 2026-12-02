@@ -147,7 +147,6 @@ export default function HomeClient({ initialLanding }: { initialLanding?: Initia
         )}
         {!loading && <FaqSection />}
       </main>
-      {!isLogged && <BottomBarPublic />}
     </>
   );
 }

@@ -97,7 +97,7 @@ export default function GallerySection({
 
   return (
     <section
-      style={{ paddingTop, paddingBottom }}
+      style={{ paddingTop, paddingBottom, background: "var(--bg)" }}
       className="w-full py-3 flex flex-col items-center m-0"
     >
       {/* ── Título ── */}
@@ -116,7 +116,7 @@ export default function GallerySection({
 
       {/* ── Contenedor principal ── */}
       <div
-        className="w-full max-w-7xl mx-auto relative"
+        className="w-full max-w-7xl mx-auto relative overflow-hidden"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
@@ -127,7 +127,7 @@ export default function GallerySection({
             onClick={() => navigate("left")}
             aria-label="Anterior"
             className="
-              absolute left-0 top-[35%] md:top-[40%] -translate-y-1/2 -translate-x-4 lg:-translate-x-6
+              absolute left-2 top-[35%] md:top-[40%] -translate-y-1/2
               z-20 h-10 w-10 rounded-full flex items-center justify-center
               shadow-lg border transition-all duration-200
               hover:scale-110 active:scale-95
@@ -149,7 +149,7 @@ export default function GallerySection({
             onClick={() => navigate("right")}
             aria-label="Siguiente"
             className="
-              absolute right-0 top-[35%] md:top-[40%] -translate-y-1/2 translate-x-4 lg:translate-x-6
+              absolute right-2 top-[35%] md:top-[40%] -translate-y-1/2
               z-20 h-10 w-10 rounded-full flex items-center justify-center
               shadow-lg border transition-all duration-200
               hover:scale-110 active:scale-95
@@ -181,7 +181,6 @@ export default function GallerySection({
               item={item}
               index={idx}
               titleStyle={itemTitleStyle}
-              fieldStyles={fieldStyles}
             />
           ))}
         </div>
@@ -243,7 +242,7 @@ function GalleryCard({
 
   return (
     <div
-      className="flex flex-col items-center group cursor-pointer w-full max-w-full sm:max-w-[550px] lg:max-w-[550px] mx-auto"
+      className="flex flex-col items-center group cursor-pointer w-full"
       style={{
         // Entrada escalonada por índice
         animation: `fadeUp 0.4s ease both`,
