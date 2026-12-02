@@ -222,11 +222,12 @@ export default function ProductDetailPage({ params }) {
 
     // Validar campos de personalización si el producto es personalizado
     if ((producto as any)?.personalizado && (producto as any)?.camposPersonalizacion) {
-      const camposRequeridos = (producto as any).camposPersonalizacion;
+      const camposPersonalizacion = (producto as any).camposPersonalizacion;
+      const camposRequeridos = camposPersonalizacion.filter((campo: any) => campo.requerido !== false);
       const camposFaltantes = camposRequeridos.filter((campo: any) => !personalizacionValues[campo.id] || personalizacionValues[campo.id].trim() === "");
-      
+
       if (camposFaltantes.length > 0) {
-        showToast("Por favor completa todos los campos de personalización", "error");
+        showToast("Por favor completa los campos requeridos de personalización", "error");
         return;
       }
     }
@@ -481,6 +482,7 @@ export default function ProductDetailPage({ params }) {
                     <div key={campo.id}>
                       <label className="block text-xs font-medium mb-1" style={{ color: "var(--text)" }}>
                         {campo.nombre}
+                        {campo.requerido !== false && <span className="text-red-500 ml-1">*</span>}
                       </label>
                       {campo.tipo === "texto" ? (
                         <input

@@ -48,7 +48,7 @@ type Producto = {
   caracteristicas: string[];
   bodegaId?: string;
   personalizado?: boolean;
-  camposPersonalizacion?: { id: string; nombre: string; tipo: string }[];
+  camposPersonalizacion?: { id: string; nombre: string; tipo: string; requerido?: boolean }[];
 };
 
 type ProductoFormProps = {
@@ -76,7 +76,7 @@ type DraftFields = {
   tiposFlores: string[];
   bodegaId: string;
   personalizado: boolean;
-  camposPersonalizacion: { id: string; nombre: string; tipo: string }[];
+  camposPersonalizacion: { id: string; nombre: string; tipo: string; requerido?: boolean }[];
 };
 
 const DRAFT_KEY = "producto-form-draft-v1";
@@ -149,7 +149,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [atributos, setAtributos] = useState<any[]>([]);
   const [selectedAttributeIds, setSelectedAttributeIds] = useState<string[]>(initialData?.variationAttributeIds || []);
   const [personalizado, setPersonalizado] = useState<boolean>(Boolean(initialData?.personalizado));
-  const [camposPersonalizacion, setCamposPersonalizacion] = useState<{ id: string; nombre: string; tipo: string }[]>(initialData?.camposPersonalizacion || []);
+  const [camposPersonalizacion, setCamposPersonalizacion] = useState<{ id: string; nombre: string; tipo: string; requerido?: boolean }[]>(initialData?.camposPersonalizacion || []);
   const [draftDisponible, setDraftDisponible] = useState(false);
 
   // ── Manejo de URLs de imagen sin fugas de memoria ──
@@ -554,7 +554,8 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     const nuevoCampo = {
       id: `campo-${Date.now()}`,
       nombre: "",
-      tipo: "texto"
+      tipo: "texto",
+      requerido: true
     };
     setCamposPersonalizacion([...camposPersonalizacion, nuevoCampo]);
   }
@@ -563,7 +564,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     setCamposPersonalizacion(camposPersonalizacion.filter(c => c.id !== id));
   }
 
-  function handleCampoPersonalizacionChange(id: string, field: "nombre" | "tipo", value: string) {
+  function handleCampoPersonalizacionChange(id: string, field: "nombre" | "tipo" | "requerido", value: string | boolean) {
     setCamposPersonalizacion(camposPersonalizacion.map(c =>
       c.id === id ? { ...c, [field]: value } : c
     ));
@@ -925,6 +926,15 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                           <option value="numero">Número</option>
                           <option value="fecha">Fecha</option>
                         </select>
+                        <label className="flex items-center gap-2 text-sm text-slate-600">
+                          <input
+                            type="checkbox"
+                            checked={campo.requerido ?? true}
+                            onChange={(e) => handleCampoPersonalizacionChange(campo.id, "requerido", e.target.checked)}
+                            className="rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                          />
+                          Campo requerido
+                        </label>
                       </div>
                       <button
                         type="button"
