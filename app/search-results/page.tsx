@@ -97,7 +97,7 @@ export default function SearchResultsPage() {
         if (a.createdAt && b.createdAt) return b.createdAt - a.createdAt;
         return 0;
       });
-  }, [productos, search, precioMin, precioMax, orden, marca, categoriaId]);
+  }, [productos, search, precioMin, precioMax, orden, tipoFlor, categoriaId]);
 
 
 
