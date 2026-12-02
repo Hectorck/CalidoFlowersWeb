@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { createPortal } from "react-dom";
 import InfoSlider from "./InfoSlider";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -165,6 +166,8 @@ export const Navbar = () => {
   const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenu, setUserMenu] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number } | null>(null);
+  const userButtonRef = useRef<HTMLButtonElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [openCatId, setOpenCatId] = useState<string | null>(null);
   const [openSubId, setOpenSubId] = useState<string | null>(null);
@@ -272,6 +275,28 @@ export const Navbar = () => {
     setSearchLoading(false);
   }, [searchValue, allProducts]);
 
+  useEffect(() => {
+    if (userMenu && userButtonRef.current) {
+      const rect = userButtonRef.current.getBoundingClientRect();
+      setMenuPosition({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
+    } else {
+      setMenuPosition(null);
+    }
+  }, [userMenu]);
+
+  useEffect(() => {
+    if (userMenu) {
+      const handleOutsideClick = (e: MouseEvent) => {
+        const target = e.target as HTMLElement;
+        if (!target.closest('[data-onboarding="usuario"]') && !target.closest('[data-menu="user-menu"]')) {
+          setUserMenu(false);
+        }
+      };
+      document.addEventListener('mousedown', handleOutsideClick);
+      return () => document.removeEventListener('mousedown', handleOutsideClick);
+    }
+  }, [userMenu]);
+
   if (!mounted) return null;
 
   const isAdmin = user?.role === "admin";
@@ -328,7 +353,7 @@ export const Navbar = () => {
     <>
 
       <nav
-        className="sticky top-0 z-40 border-b py-3 shadow-sm backdrop-blur-md"
+        className="sticky top-0 z-40 border-b py-3 shadow-sm backdrop-blur-md overflow-visible"
         style={{ background: BRAND.bg, borderColor: BRAND.border }}
       >
         {/* ── Header principal ── */}
@@ -369,7 +394,7 @@ export const Navbar = () => {
             </a>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 lg:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 overflow-visible">
             <div className="relative" ref={searchContainerRef}>
               {!searchOpen ? (
                 <button
@@ -486,8 +511,9 @@ export const Navbar = () => {
             </div>
 
             {user ? (
-              <div className="relative">
+              <div className="relative overflow-visible">
                 <button
+                  ref={userButtonRef}
                   className="rounded-full transition-opacity hover:opacity-80"
                   onClick={() => setUserMenu(!userMenu)}
                   title="Opciones de usuario"
@@ -507,10 +533,16 @@ export const Navbar = () => {
                   )}
                 </button>
 
-                {userMenu && (
+                {userMenu && menuPosition && typeof window !== 'undefined' && createPortal(
                   <div
-                    className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden z-[100]"
-                    style={{ background: BRAND.bgSoft, borderColor: BRAND.border }}
+                    className="fixed w-48 rounded-2xl border shadow-xl overflow-hidden z-[100]"
+                    data-menu="user-menu"
+                    style={{
+                      background: BRAND.bgSoft,
+                      borderColor: BRAND.border,
+                      top: menuPosition.top,
+                      right: menuPosition.right,
+                    }}
                   >
                     <a
                       href="/admin/perfil"
@@ -539,7 +571,8 @@ export const Navbar = () => {
                       <span className="material-icons-round text-base">logout</span>
                       Cerrar sesión
                     </button>
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
             ) : null}
