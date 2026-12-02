@@ -6,6 +6,7 @@ import { Loading3DIcon } from "../components/Loading3DIcon";
 import ProductoCard from "../components/ProductoCard";
 import RelatedProductsCarousel from "../components/RelatedProductsCarousel";
 import VariationsManager from "../components/VariationsManager";
+import VariationSelector from "../components/VariationSelector";
 import React, { useState, useEffect } from "react";
 import { useUser } from "../context/UserContext";
 import { useToast } from "../context/ToastContext";
@@ -174,24 +175,30 @@ export default function ProductDetailPage({ params }) {
   // ── Derivados ────────────────────────────────────────────────────────────
   const hasVariations = producto?.hasVariations || producto?.isCamiseta || false;
   const variationAttributeIds = producto?.variationAttributeIds || [];
+  const fixedAttributeIds = producto?.fixedVariationAttributeIds || [];
   const stockVariants = producto?.stockVariants || [];
-  
+  const hasStockAttrs = variationAttributeIds.length > 0;
+  const hasFixedAttrs = fixedAttributeIds.length > 0;
+  const hasAnyVariations = hasVariations && (hasStockAttrs || hasFixedAttrs);
+  const allVariationIds = [...variationAttributeIds, ...fixedAttributeIds];
+
   // Calcular maxCantidad basado en currentStock (que es actualizado por VariationsManager)
-  const maxCantidad = hasVariations ? currentStock : (producto?.stock || 0);
+  // Las variaciones fijas no tienen stock propio: usan el stock general o el de la variante normal
+  const maxCantidad = hasStockAttrs ? currentStock : (producto?.stock || 0);
   
   const isFav = favoritos?.some((p) => p.id === producto?.id);
   
   // Generar cartKey basado en variaciones seleccionadas
   const generateCartKey = () => {
-    if (!hasVariations) return producto.id;
-    if (variationAttributeIds.length === 0) return producto.id;
-    
+    if (!hasAnyVariations) return producto.id;
+    if (allVariationIds.length === 0) return producto.id;
+
     // Verificar que todas las variaciones estén seleccionadas
-    const allSelected = variationAttributeIds.every(attrId => selectedVariations[attrId]);
+    const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
     if (!allSelected) return null;
-    
+
     // Generar key con valores de variaciones
-    const values = variationAttributeIds.map(attrId => selectedVariations[attrId]).join(":");
+    const values = allVariationIds.map(attrId => selectedVariations[attrId]).join(":");
     return `${producto.id}:${values}`;
   };
   
@@ -207,16 +214,16 @@ export default function ProductDetailPage({ params }) {
 
   // Calcular precio extra de variaciones seleccionadas
   const variationPriceExtra = (() => {
-    if (!hasVariations) return 0;
-    if (variationAttributeIds.length === 0) return 0;
+    if (!hasAnyVariations) return 0;
+    if (allVariationIds.length === 0) return 0;
 
     // Verificar que todas las variaciones estén seleccionadas
-    const allSelected = variationAttributeIds.every(attrId => selectedVariations[attrId]);
+    const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
     if (!allSelected) return 0;
 
     let precioExtra = 0;
 
-    variationAttributeIds.forEach(attrId => {
+    allVariationIds.forEach(attrId => {
       const valorSeleccionado = selectedVariations[attrId];
       if (!valorSeleccionado) return;
 
@@ -242,8 +249,8 @@ export default function ProductDetailPage({ params }) {
 
   const handleAddCart = () => {
     // Validar variaciones si el producto las tiene
-    if (hasVariations && variationAttributeIds.length > 0) {
-      const allSelected = variationAttributeIds.every(attrId => selectedVariations[attrId]);
+    if (hasAnyVariations && allVariationIds.length > 0) {
+      const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
       if (!allSelected) {
         showToast("Por favor selecciona todas las opciones", "error");
         return;
@@ -273,7 +280,7 @@ export default function ProductDetailPage({ params }) {
         precioVariaciones: variationPriceExtra,
         precioUnitario: finalPrice,
         stock: maxCantidad,
-        ...(hasVariations && { selectedVariations, variationAttributeIds }),
+        ...(hasAnyVariations && { selectedVariations, variationAttributeIds, fixedVariationAttributeIds: hasFixedAttrs ? fixedAttributeIds : undefined }),
         ...(producto as any)?.personalizado && { personalizacionValues },
         cartKey: currentCartKey,
       };
@@ -488,13 +495,13 @@ export default function ProductDetailPage({ params }) {
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-400 dark:text-white/30 font-medium">Disponibilidad:</span>
               <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                hasVariations && variationAttributeIds.length > 0 && !variationAttributeIds.every(attrId => selectedVariations[attrId])
+                hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId])
                   ? "bg-blue-50 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400"
                   : maxCantidad > 0
                   ? "bg-green-50 dark:bg-green-400/10 text-green-700 dark:text-green-400"
                   : "bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400"
               }`}>
-                {hasVariations && variationAttributeIds.length > 0 && !variationAttributeIds.every(attrId => selectedVariations[attrId])
+                {hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId])
                   ? "Selecciona opciones para ver stock"
                   : maxCantidad > 0
                   ? `${maxCantidad} en stock`
@@ -526,8 +533,34 @@ export default function ProductDetailPage({ params }) {
               />
             )}
 
+            {/* Selectores de variaciones fijas (debajo de las normales, sin stock propio) */}
+            {hasFixedAttrs && (
+              <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
+                {fixedAttributeIds.map((attrId) => {
+                  const attr = atributosData.find((a: any) => a.id === attrId);
+                  const options = (attr?.valores || []).map((v: any) => ({
+                    nombre: typeof v === "string" ? v : v.nombre,
+                    precio: typeof v === "string" ? undefined : v.precio,
+                  }));
+
+                  return (
+                    <VariationSelector
+                      key={attrId}
+                      label={attr?.nombre || attrId}
+                      options={options}
+                      selectedValue={selectedVariations[attrId] || ""}
+                      onSelect={(value) => {
+                        setSelectedVariations((prev) => ({ ...prev, [attrId]: value }));
+                        setCantidad(1);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
             {/* Desglose de precios de variaciones */}
-            {hasVariations && variationAttributeIds.length > 0 && (
+            {hasAnyVariations && allVariationIds.length > 0 && (
               <div className="mt-4 space-y-2">
                 {variationPriceExtra > 0 && (
                   <div className="text-sm md:text-base text-slate-600 dark:text-white/50 space-y-1.5">
@@ -535,7 +568,7 @@ export default function ProductDetailPage({ params }) {
                       <span>Precio base:</span>
                       <span className="font-semibold">${basePrice.toFixed(2)}</span>
                     </div>
-                    {variationAttributeIds.map(attrId => {
+                    {allVariationIds.map(attrId => {
                       const valorSeleccionado = selectedVariations[attrId];
                       if (!valorSeleccionado) return null;
 
@@ -651,9 +684,9 @@ export default function ProductDetailPage({ params }) {
             <div className="flex gap-2">
               <button
                 onClick={handleAddCart}
-                disabled={maxCantidad === 0 || (hasVariations && variationAttributeIds.length > 0 && !variationAttributeIds.every(attrId => selectedVariations[attrId]))}
+                disabled={maxCantidad === 0 || (hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId]))}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold border transition-all ${
-                  maxCantidad === 0 || (hasVariations && variationAttributeIds.length > 0 && !variationAttributeIds.every(attrId => selectedVariations[attrId]))
+                  maxCantidad === 0 || (hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId]))
                     ? "bg-white text-slate-300 border-slate-200 cursor-not-allowed opacity-50 shadow-none"
                     : inCart
                       ? "bg-[var(--card)] text-[var(--text)] border-[var(--primary)] hover:border-[var(--primaryHover)] hover:shadow-md"

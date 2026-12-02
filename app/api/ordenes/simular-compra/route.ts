@@ -251,11 +251,14 @@ export async function POST(req: NextRequest) {
         let availableStock = 0;
         
         // Si el producto tiene variantes seleccionadas, buscar en stockVariants
-        if (item.selectedVariations && item.variationAttributeIds && Array.isArray(dbData?.stockVariants)) {
-          const allSelected = item.variationAttributeIds.every((attrId: string) => item.selectedVariations[attrId]);
+        // (solo atributos con stock; las variaciones fijas usan el stock general
+        // o el de la variante normal seleccionada)
+        const stockAttrIds = Array.isArray(item.variationAttributeIds) ? item.variationAttributeIds : [];
+        if (item.selectedVariations && stockAttrIds.length > 0 && Array.isArray(dbData?.stockVariants)) {
+          const allSelected = stockAttrIds.every((attrId: string) => item.selectedVariations[attrId]);
           if (allSelected) {
             const variant = dbData.stockVariants.find((v: any) => {
-              return item.variationAttributeIds.every(
+              return stockAttrIds.every(
                 (attrId: string) => v.attributes?.[attrId] === item.selectedVariations[attrId]
               );
             });
@@ -282,6 +285,19 @@ export async function POST(req: NextRequest) {
           throw new Error(
             `Stock insuficiente para "${item.nombre}". Disponible: ${availableStock}, Solicitado: ${item.cantidad}`
           );
+        }
+
+        // Validar que las variaciones fijas requeridas estén seleccionadas
+        const fixedAttrIds = Array.isArray(dbData?.fixedVariationAttributeIds) ? dbData.fixedVariationAttributeIds : [];
+        if (fixedAttrIds.length > 0) {
+          const allFixedSelected = fixedAttrIds.every(
+            (attrId: string) => item.selectedVariations?.[attrId]
+          );
+          if (!allFixedSelected) {
+            throw new Error(
+              `Faltan opciones requeridas en "${item.nombre}".`
+            );
+          }
         }
 
         productDataMap.set(item.id, dbData);
@@ -381,10 +397,13 @@ export async function POST(req: NextRequest) {
         const dbData = productDataMap.get(item.id);
         const productRef = db.collection("productos").doc(item.id);
         
-        // Si tiene variantes seleccionadas, actualizar stockVariants
-        if (item.selectedVariations && item.variationAttributeIds && Array.isArray(dbData?.stockVariants)) {
+        // Si tiene variantes con stock seleccionadas, actualizar stockVariants
+        // (las variaciones fijas no tienen stock propio: descuentan del stock general
+        // o del stock de la variante normal, ya manejado arriba)
+        const stockAttrIdsDeduction = Array.isArray(item.variationAttributeIds) ? item.variationAttributeIds : [];
+        if (item.selectedVariations && stockAttrIdsDeduction.length > 0 && Array.isArray(dbData?.stockVariants)) {
           const newStockVariants = (dbData.stockVariants || []).map((v: any) => {
-            const isMatch = item.variationAttributeIds.every(
+            const isMatch = stockAttrIdsDeduction.every(
               (attrId: string) => v.attributes?.[attrId] === item.selectedVariations[attrId]
             );
             if (isMatch) {

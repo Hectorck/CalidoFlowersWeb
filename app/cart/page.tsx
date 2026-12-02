@@ -14,12 +14,13 @@ function resolveCartItemKey(item: any) {
 function resolveAvailableStock(item: any) {
   if (!item) return 0;
 
-  // Soportar variaciones dinámicas (nuevo sistema)
-  if (item.selectedVariations && item.variationAttributeIds && Array.isArray(item.stockVariants)) {
-    const allSelected = item.variationAttributeIds.every((attrId: string) => item.selectedVariations[attrId]);
+  // Soportar variaciones dinámicas (nuevo sistema, solo atributos con stock)
+  const stockAttrIds = Array.isArray(item.variationAttributeIds) ? item.variationAttributeIds : [];
+  if (item.selectedVariations && stockAttrIds.length > 0 && Array.isArray(item.stockVariants)) {
+    const allSelected = stockAttrIds.every((attrId: string) => item.selectedVariations[attrId]);
     if (allSelected) {
       const variant = item.stockVariants.find((v: any) => {
-        return item.variationAttributeIds.every(
+        return stockAttrIds.every(
           (attrId: string) => v.attributes?.[attrId] === item.selectedVariations[attrId]
         );
       });
@@ -78,8 +79,12 @@ export default function CartPage() {
       return ` (Talla: ${p.selectedTalla}, Color: ${p.selectedColor})`;
     }
 
-    if (p.selectedVariations && p.variationAttributeIds && p.variationAttributeIds.length > 0) {
-      const parts = p.variationAttributeIds
+    const allAttrIds = [
+      ...(Array.isArray(p.variationAttributeIds) ? p.variationAttributeIds : []),
+      ...(Array.isArray(p.fixedVariationAttributeIds) ? p.fixedVariationAttributeIds : []),
+    ];
+    if (p.selectedVariations && allAttrIds.length > 0) {
+      const parts = allAttrIds
         .map((attrId: string) => {
           const atributo = atributos.find((a: any) => a.id === attrId);
           const attrName = atributo?.nombre || "Opción";
@@ -234,9 +239,14 @@ export default function CartPage() {
                             Talla {p.selectedTalla} · Color {p.selectedColor}
                           </p>
                         )}
-                        {p.selectedVariations && p.variationAttributeIds && p.variationAttributeIds.length > 0 && (
+                        {(() => {
+                          const allAttrIds = [
+                            ...(Array.isArray(p.variationAttributeIds) ? p.variationAttributeIds : []),
+                            ...(Array.isArray(p.fixedVariationAttributeIds) ? p.fixedVariationAttributeIds : []),
+                          ];
+                          return p.selectedVariations && allAttrIds.length > 0 ? (
                           <p className="text-xs text-[var(--textSecondary)] mt-0.5">
-                            {p.variationAttributeIds
+                            {allAttrIds
                               .map((attrId: string) => {
                                 const atributo = atributos.find((a: any) => a.id === attrId);
                                 const attrName = atributo?.nombre || "Opción";
@@ -246,7 +256,8 @@ export default function CartPage() {
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
-                        )}
+                          ) : null;
+                        })()}
 
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           {hasDiscount && (

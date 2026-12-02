@@ -37,6 +37,7 @@ type Producto = {
   hasVariations?: boolean;
   stockVariants?: StockVariant[];
   variationAttributeIds?: string[];
+  fixedVariationAttributeIds?: string[];
   precio: string;
   descuento?: number;
   categoria: string;
@@ -128,7 +129,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [activeSection, setActiveSection] = useState<FormSection>("general");
   const [nombre, setNombre] = useState<string>(initialData?.nombre || "");
   const [sku, setSku] = useState<string>(initialData?.sku || "");
-  const [hasVariations, setHasVariations] = useState<boolean>(Boolean(initialData?.hasVariations || initialData?.isCamiseta || (initialData?.stockVariants?.length ?? 0) > 0));
+  const [hasVariations, setHasVariations] = useState<boolean>(Boolean(initialData?.hasVariations || initialData?.isCamiseta || (initialData?.stockVariants?.length ?? 0) > 0 || (initialData?.fixedVariationAttributeIds?.length ?? 0) > 0));
   const [stock, setStock] = useState<number>(initialData?.stock || 0);
   const [stockVariants, setStockVariants] = useState<StockVariant[]>(initialData?.stockVariants || []);
   const [precio, setPrecio] = useState<string>(initialData?.precio || "");
@@ -164,6 +165,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [categoryPathChanged, setCategoryPathChanged] = useState(false);
   const [atributos, setAtributos] = useState<any[]>([]);
   const [selectedAttributeIds, setSelectedAttributeIds] = useState<string[]>(initialData?.variationAttributeIds || []);
+  const [fixedAttributeIds, setFixedAttributeIds] = useState<string[]>(initialData?.fixedVariationAttributeIds || []);
   const [personalizado, setPersonalizado] = useState<boolean>(Boolean(initialData?.personalizado));
   const [camposPersonalizacion, setCamposPersonalizacion] = useState<{ id: string; nombre: string; tipo: string; requerido?: boolean }[]>(initialData?.camposPersonalizacion || []);
   const [draftDisponible, setDraftDisponible] = useState(false);
@@ -453,13 +455,25 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
 
 
   function toggleAttribute(id: string) {
-    setSelectedAttributeIds((prev) => {
-      if (prev.includes(id)) {
-        return prev.filter((item) => item !== id);
-      }
+    const isActive = selectedAttributeIds.includes(id) || fixedAttributeIds.includes(id);
+    if (isActive) {
+      setSelectedAttributeIds((prev) => prev.filter((item) => item !== id));
+      setFixedAttributeIds((prev) => prev.filter((item) => item !== id));
+      return;
+    }
 
-      return [...prev, id];
-    });
+    // Por defecto entra como variación con stock (combinaciones)
+    setSelectedAttributeIds((prev) => [...prev, id]);
+  }
+
+  function setAttributeMode(id: string, mode: "stock" | "fija") {
+    if (mode === "stock") {
+      setSelectedAttributeIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setFixedAttributeIds((prev) => prev.filter((item) => item !== id));
+    } else {
+      setFixedAttributeIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setSelectedAttributeIds((prev) => prev.filter((item) => item !== id));
+    }
   }
 
   function addNewValueToAttribute(id: string) {
@@ -1098,6 +1112,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                   if (!enabled) {
                     setStockVariants([]);
                     setSelectedAttributeIds([]);
+        setFixedAttributeIds([]);
                   }
                 }}
                 className="h-5 w-5 rounded border-slate-300"
@@ -1124,7 +1139,9 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
 
               <div className="grid gap-3 md:grid-cols-2">
                 {atributos.map((attr: any) => {
-                  const active = selectedAttributeIds.includes(attr.id);
+                  const isStockAttr = selectedAttributeIds.includes(attr.id);
+                  const isFixedAttr = fixedAttributeIds.includes(attr.id);
+                  const active = isStockAttr || isFixedAttr;
                   return (
                     <div key={attr.id} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                       <label className="flex items-center gap-2">
@@ -1142,6 +1159,25 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
 
                       {active && (
                         <div className="mt-3 space-y-2">
+                          <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => setAttributeMode(attr.id, "stock")}
+                              className={`flex-1 rounded-lg px-2 py-1.5 transition ${isStockAttr ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                            >
+                              Con stock
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAttributeMode(attr.id, "fija")}
+                              className={`flex-1 rounded-lg px-2 py-1.5 transition ${isFixedAttr ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+                            >
+                              Fija
+                            </button>
+                          </div>
+                          {isFixedAttr && (
+                            <p className="text-[11px] text-slate-500">La variación fija no genera combinaciones ni stock propio: usa el stock general del producto (o el de la variante normal seleccionada).</p>
+                          )}
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Configura precios por valor</span>
                             <button
@@ -1209,6 +1245,14 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                   );
                 })}
               </div>
+
+              {selectedAttributeIds.length === 0 && (
+                <label className="block">
+                  <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Stock general</span>
+                  <input className="w-full max-w-xs rounded-2xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100" type="number" inputMode="numeric" min="0" value={stock} onChange={e => setStock(Number(e.target.value))} required />
+                  <span className="mt-1 block text-xs text-slate-500">Se usa cuando ninguna variación maneja stock por combinación (solo fijas o ninguna).</span>
+                </label>
+              )}
 
               {stockVariants.length > 0 && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -1451,11 +1495,12 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       onSave && onSave({
         nombre,
         sku: finalSku,
-        stock: hasVariations ? undefined : stock,
+        stock: hasVariations && selectedAttributeIds.length > 0 ? undefined : stock,
         isCamiseta: hasVariations,
         hasVariations,
-        stockVariants: hasVariations ? stockVariants : undefined,
+        stockVariants: hasVariations && selectedAttributeIds.length > 0 ? stockVariants : undefined,
         variationAttributeIds: hasVariations ? selectedAttributeIds : [],
+        fixedVariationAttributeIds: hasVariations && fixedAttributeIds.length > 0 ? fixedAttributeIds : undefined,
         precio,
         descuento: descuento !== "" ? Number(descuento) : undefined,
         categoria,
@@ -1482,6 +1527,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         setHasVariations(false);
         setStockVariants([]);
         setSelectedAttributeIds([]);
+        setFixedAttributeIds([]);
         setPrecio("");
         setDescuento("");
         setCategoria("");
