@@ -46,7 +46,7 @@ const Footer: React.FC = () => {
 
   return (
     <>
-      <footer className={styles.pdxFooter}>
+      <footer className={styles.pdxFooter} style={{ position: "relative", zIndex: -1 }}>
         <div className={styles.ftGlowLeft} />
         <div className={styles.ftGlowRight} />
 

@@ -5,7 +5,7 @@ import { obtenerCategorias } from "../../lib/categorias-db";
 import { obtenerProductos } from "../../lib/productos-db";
 import { obtenerTiposFlores } from "../../lib/tipos-flores-db";
 import { obtenerBodegas } from "../../lib/bodegas-db";
-import { obtenerAtributos, agregarValorAtributo } from "../../lib/atributos-db";
+import { obtenerAtributos, agregarValorAtributo, actualizarPrecioValorAtributo } from "../../lib/atributos-db";
 import type { StockVariant } from "../../lib/productos-db";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -47,6 +47,7 @@ type Producto = {
   descripcion: string;
   caracteristicas: string[];
   bodegaId?: string;
+  bodegas?: string[];
   personalizado?: boolean;
   camposPersonalizacion?: { id: string; nombre: string; tipo: string; requerido?: boolean }[];
 };
@@ -72,9 +73,10 @@ type DraftFields = {
   subcategoria: string;
   subsubcategoria: string;
   descripcion: string;
-  caracteristicas: string[];
+  caracteristicas: string;
   tiposFlores: string[];
   bodegaId: string;
+  bodegas: string[];
   personalizado: boolean;
   camposPersonalizacion: { id: string; nombre: string; tipo: string; requerido?: boolean }[];
 };
@@ -140,10 +142,24 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [subsubcategoria, setSubsubcategoria] = useState<string>(initialData?.subsubcategoria || "");
   const [imagenes, setImagenes] = useState<(string | File)[]>(initialData?.imagenes || []);
   const [descripcion, setDescripcion] = useState<string>(initialData?.descripcion || "");
-  const [caracteristicas, setCaracteristicas] = useState<string[]>(initialData?.caracteristicas || [""]);
+  const [caracteristicas, setCaracteristicas] = useState<string>(() => {
+    const chars = initialData?.caracteristicas;
+    if (!chars) return "";
+    // Si es array, unir con saltos de línea
+    if (Array.isArray(chars)) return chars.join("\n");
+    // Si es string, devolver tal cual (podría tener saltos de línea o no)
+    return String(chars);
+  });
   const [tiposFlores, setTiposFlores] = useState<string[]>(initialData?.tiposFlores || []);
   const [tiposFloresOptions, setTiposFloresOptions] = useState<{id: string; nombre?: string}[]>([]);
   const [bodegaId, setBodegaId] = useState<string>(initialData?.bodegaId || "");
+  const [bodegasIds, setBodegasIds] = useState<string[]>(
+    Array.isArray(initialData?.bodegas) && initialData.bodegas.length > 0
+      ? initialData.bodegas
+      : initialData?.bodegaId
+        ? [initialData.bodegaId]
+        : []
+  );
   const [bodegas, setBodegas] = useState<any[]>([]);
   const [categoryPathChanged, setCategoryPathChanged] = useState(false);
   const [atributos, setAtributos] = useState<any[]>([]);
@@ -151,6 +167,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [personalizado, setPersonalizado] = useState<boolean>(Boolean(initialData?.personalizado));
   const [camposPersonalizacion, setCamposPersonalizacion] = useState<{ id: string; nombre: string; tipo: string; requerido?: boolean }[]>(initialData?.camposPersonalizacion || []);
   const [draftDisponible, setDraftDisponible] = useState(false);
+  const [editingValuePrice, setEditingValuePrice] = useState<{ attrId: string; valorNombre: string } | null>(null);
 
   // ── Manejo de URLs de imagen sin fugas de memoria ──
   // Un solo blob URL por archivo, se reutiliza en cada render y se libera
@@ -251,7 +268,24 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   }, []);
 
   useEffect(() => {
-    obtenerAtributos().then(setAtributos).catch(err => console.error(err));
+    obtenerAtributos().then(attrs => {
+      // Normalizar valores al nuevo formato (convertir strings a objetos)
+      const normalized = attrs.map(attr => ({
+        ...attr,
+        valores: (attr.valores || []).map((v: any) => {
+          if (typeof v === 'string') {
+            return { nombre: v };
+          }
+          // Eliminar precio si es undefined o null
+          const normalized: any = { nombre: v.nombre };
+          if (v.precio !== undefined && v.precio !== null && v.precio !== 0) {
+            normalized.precio = v.precio;
+          }
+          return normalized;
+        })
+      }));
+      setAtributos(normalized);
+    }).catch(err => console.error(err));
   }, []);
 
   useEffect(() => {
@@ -290,7 +324,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     if (isEdit) return;
     const draft: DraftFields = {
       nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria,
-      descripcion, caracteristicas, tiposFlores, bodegaId, personalizado, camposPersonalizacion,
+      descripcion, caracteristicas, tiposFlores, bodegaId, bodegas: bodegasIds, personalizado, camposPersonalizacion,
     };
     const timeoutId = window.setTimeout(() => {
       try {
@@ -300,7 +334,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       }
     }, 500); // pequeño debounce para no escribir en cada tecla
     return () => window.clearTimeout(timeoutId);
-  }, [isEdit, nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria, descripcion, caracteristicas, tiposFlores, bodegaId, personalizado, camposPersonalizacion]);
+  }, [isEdit, nombre, sku, stock, precio, descuento, categoria, subcategoria, subsubcategoria, descripcion, caracteristicas, tiposFlores, bodegaId, bodegasIds, personalizado, camposPersonalizacion]);
 
   function restaurarDraft() {
     try {
@@ -316,9 +350,16 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       setSubcategoria(draft.subcategoria || "");
       setSubsubcategoria(draft.subsubcategoria || "");
       setDescripcion(draft.descripcion || "");
-      setCaracteristicas(draft.caracteristicas?.length ? draft.caracteristicas : [""]);
+      setCaracteristicas(draft.caracteristicas || "");
       setTiposFlores(draft.tiposFlores || []);
       setBodegaId(draft.bodegaId || "");
+      setBodegasIds(
+        Array.isArray(draft.bodegas) && draft.bodegas.length > 0
+          ? draft.bodegas
+          : draft.bodegaId
+            ? [draft.bodegaId]
+            : []
+      );
       setPersonalizado(Boolean(draft.personalizado));
       setCamposPersonalizacion(draft.camposPersonalizacion || []);
     } catch (err) {
@@ -409,16 +450,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     });
   }
 
-  // Manejo de características
-  function handleCaracteristicaChange(idx: number, val: string) {
-    setCaracteristicas(caracteristicas.map((c, i) => i === idx ? val : c));
-  }
-  function handleAddCaracteristica() {
-    setCaracteristicas([...caracteristicas, ""]);
-  }
-  function handleRemoveCaracteristica(idx: number) {
-    setCaracteristicas(caracteristicas.filter((_, i) => i !== idx));
-  }
+
 
   function toggleAttribute(id: string) {
     setSelectedAttributeIds((prev) => {
@@ -437,7 +469,22 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     agregarValorAtributo(id, value)
       .then(async () => {
         const refreshed = await obtenerAtributos();
-        setAtributos(refreshed);
+        // Normalizar valores al nuevo formato
+        const normalized = refreshed.map(attr => ({
+          ...attr,
+          valores: (attr.valores || []).map((v: any) => {
+            if (typeof v === 'string') {
+              return { nombre: v };
+            }
+            // Eliminar precio si es undefined
+            const normalized: any = { nombre: v.nombre };
+            if (v.precio !== undefined && v.precio !== null) {
+              normalized.precio = v.precio;
+            }
+            return normalized;
+          })
+        }));
+        setAtributos(normalized);
       })
       .catch((err) => {
         console.error(err);
@@ -445,14 +492,53 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       });
   }
 
+  async function updateValuePrice(attrId: string, valorNombre: string, precio?: number) {
+    try {
+      await actualizarPrecioValorAtributo(attrId, valorNombre, precio);
+      const refreshed = await obtenerAtributos();
+      // Normalizar valores al nuevo formato
+      const normalized = refreshed.map(attr => ({
+        ...attr,
+        valores: (attr.valores || []).map((v: any) => {
+          if (typeof v === 'string') {
+            return { nombre: v };
+          }
+          // Eliminar precio si es undefined
+          const normalized: any = { nombre: v.nombre };
+          if (v.precio !== undefined && v.precio !== null) {
+            normalized.precio = v.precio;
+          }
+          return normalized;
+        })
+      }));
+      setAtributos(normalized);
+    } catch (err) {
+      console.error(err);
+      alert("Error actualizando precio del valor");
+    }
+  }
+
   function buildVariantCombinations() {
     if (!hasVariations) return [] as Array<Record<string, string>>;
 
     const pools = selectedAttributeIds
-      .map((id) => ({
-        id,
-        valores: atributos.find((item: any) => item.id === id)?.valores || [],
-      }))
+      .map((id) => {
+        const attr = atributos.find((item: any) => item.id === id);
+        const valoresRaw = attr?.valores || [];
+        // Normalizar valores al nuevo formato si es necesario
+        const valores = valoresRaw.map((v: any) => {
+          if (typeof v === 'string') {
+            return { nombre: v };
+          }
+          // Eliminar precio si es undefined
+          const normalized: any = { nombre: v.nombre };
+          if (v.precio !== undefined && v.precio !== null) {
+            normalized.precio = v.precio;
+          }
+          return normalized;
+        });
+        return { id, valores };
+      })
       .filter((pool) => pool.valores.length > 0);
 
     if (pools.length === 0) return [] as Array<Record<string, string>>;
@@ -465,8 +551,9 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       }
 
       const pool = pools[index];
-      pool.valores.forEach((value: string) => {
-        walk(index + 1, { ...acc, [pool.id]: value });
+      pool.valores.forEach((value: any) => {
+        const valorNombre = value.nombre;
+        walk(index + 1, { ...acc, [pool.id]: valorNombre });
       });
     };
 
@@ -481,6 +568,13 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         return `${attributeName}: ${value}`;
       })
       .join(" · ");
+  }
+
+  function getValuePrice(attrId: string, valorNombre: string): number | undefined {
+    const attr = atributos.find((item: any) => item.id === attrId);
+    if (!attr) return undefined;
+    const valor = attr.valores?.find((v: any) => v.nombre === valorNombre);
+    return valor?.precio;
   }
 
   useEffect(() => {
@@ -532,18 +626,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     setStockVariants((current) => current.map((variant, variantIndex) => (variantIndex === index ? { ...variant, cantidad: Math.max(0, cantidad) } : variant)));
   }
 
-  function updateVariantPrecio(index: number, precioVariant: string) {
-    setStockVariants((current) => current.map((variant, variantIndex) => {
-      if (variantIndex !== index) return variant;
-      if (precioVariant === "") {
-        const copy = { ...variant };
-        delete copy.precio;
-        return copy;
-      }
-      const parsed = Number(precioVariant);
-      return Number.isFinite(parsed) ? { ...variant, precio: parsed } : variant;
-    }));
-  }
+
 
   function removeVariant(index: number) {
     setStockVariants((current) => current.filter((_, variantIndex) => variantIndex !== index));
@@ -806,15 +889,33 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
           </label>
 
           <label className="block">
-            <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Bodega (Entrega)</span>
-            <select className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 text-base text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100" value={bodegaId} onChange={e => setBodegaId(e.target.value)} required>
-              <option value="">Selecciona una bodega</option>
-              {bodegas.map(b => (
-                <option key={b.id} value={b.id}>
-                  {b.nombre} ({b.tiempoEntrega}h)
-                </option>
-              ))}
-            </select>
+            <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Bodegas / Colecciones</span>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              {bodegas.length === 0 ? (
+                <p className="text-sm text-slate-500">No hay bodegas creadas. Créalas desde la pestaña Bodegas.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {bodegas.map(b => (
+                    <label key={b.id} className="flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-3 cursor-pointer hover:bg-slate-50 transition">
+                      <input
+                        type="checkbox"
+                        checked={bodegasIds.includes(b.id)}
+                        onChange={() => {
+                          const next = bodegasIds.includes(b.id)
+                            ? bodegasIds.filter(id => id !== b.id)
+                            : [...bodegasIds, b.id];
+                          setBodegasIds(next);
+                          setBodegaId(next[0] || "");
+                        }}
+                        className="w-4 h-4 rounded cursor-pointer accent-rose-500"
+                      />
+                      <span className="text-sm text-slate-700">{b.nombre} <span className="text-slate-400">({b.tiempoEntrega}h)</span></span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Selecciona una o más bodegas/colecciones para este producto</p>
           </label>
 
           <label className="block">
@@ -954,24 +1055,15 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         <div className="rounded-[26px] bg-slate-50 p-5">
           <label className="block">
             <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Características</span>
+            <p className="mt-1 text-xs text-slate-500">Escribe cada característica en una línea nueva. Usa "texto" para poner en negrita.</p>
           </label>
-          <div className="space-y-3">
-            {caracteristicas.map((c, idx) => (
-              <div key={idx} className="rounded-2xl border border-slate-200 bg-white p-3">
-                <textarea
-                  className="min-h-24 w-full resize-y rounded-xl border border-slate-200 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
-                  value={c}
-                  onChange={e => handleCaracteristicaChange(idx, e.target.value)}
-                  placeholder="Característica"
-                  rows={3}
-                />
-                <div className="mt-3 flex justify-end">
-                  <button type="button" className="text-sm font-semibold text-rose-500 hover:text-rose-700" onClick={() => handleRemoveCaracteristica(idx)}>Eliminar</button>
-                </div>
-              </div>
-            ))}
-          </div>
-          <button type="button" className="mt-4 text-sm font-semibold text-rose-500 hover:text-rose-700" onClick={handleAddCaracteristica}>Agregar característica</button>
+          <textarea
+            className="min-h-48 w-full resize-y rounded-2xl border border-slate-200 bg-white px-4 py-4 text-base text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
+            value={caracteristicas}
+            onChange={e => setCaracteristicas(e.target.value)}
+            placeholder={'"Talla:" Mediana\n"Color:" Rojo\n"Material:" Algodón\nHecho a mano'}
+            rows={8}
+          />
         </div>
       </div>
     </section>
@@ -1051,7 +1143,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                       {active && (
                         <div className="mt-3 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Todos los valores se usarán</span>
+                            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Configura precios por valor</span>
                             <button
                               type="button"
                               className="shrink-0 whitespace-nowrap text-xs font-semibold text-rose-500 hover:text-rose-700"
@@ -1060,12 +1152,53 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                               Agregar valor
                             </button>
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {(attr.valores || []).map((value: string) => (
-                              <span key={value} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600">
-                                {value}
-                              </span>
-                            ))}
+                          <div className="space-y-2">
+                            {(attr.valores || []).map((value: any) => {
+                              const valorNombre = value.nombre;
+                              const valorPrecio = value.precio;
+                              const isEditing = editingValuePrice?.attrId === attr.id && editingValuePrice?.valorNombre === valorNombre;
+
+                              return (
+                                <div key={valorNombre} className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingValuePrice({ attrId: attr.id, valorNombre })}
+                                    className="flex-1 text-left rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:border-rose-300 hover:bg-rose-50 transition"
+                                  >
+                                    {valorNombre}
+                                    {valorPrecio !== undefined && valorPrecio !== null && valorPrecio > 0 && (
+                                      <span className="ml-2 text-rose-600">(+${valorPrecio})</span>
+                                    )}
+                                  </button>
+                                  {isEditing && (
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs text-slate-500">Precio:</span>
+                                      <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        className="w-20 h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                                        value={valorPrecio === undefined || valorPrecio === null ? "" : valorPrecio}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          const num = val === "" ? undefined : Number(val);
+                                          updateValuePrice(attr.id, valorNombre, num);
+                                        }}
+                                        placeholder="0.00"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingValuePrice(null)}
+                                        className="text-xs text-slate-500 hover:text-slate-700"
+                                      >
+                                        <span className="material-icons-round text-sm">close</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                             {(attr.valores || []).length === 0 ? (
                               <span className="text-xs text-amber-600">Esta variable aún no tiene valores.</span>
                             ) : null}
@@ -1080,21 +1213,27 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
               {stockVariants.length > 0 && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Variaciones generadas</div>
-                  <div className="grid items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid-cols-[minmax(0,1.8fr)_90px_90px_52px]">
+                  <div className="grid items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid-cols-[minmax(0,1.8fr)_90px_52px]">
                     <div>Variación</div>
                     <div>Stock</div>
-                    <div>Precio</div>
                     <div className="md:justify-self-end">Acción</div>
                   </div>
                   <div className="divide-y divide-slate-200">
                     {stockVariants.map((variant, idx) => (
-                      <div key={`${variant.label || idx}-${idx}`} className="grid items-center gap-2 px-3 py-2 md:grid-cols-[minmax(0,1.8fr)_90px_90px_52px]">
+                      <div key={`${variant.label || idx}-${idx}`} className="grid items-center gap-2 px-3 py-2 md:grid-cols-[minmax(0,1.8fr)_90px_52px]">
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium leading-none text-slate-900">{variant.label || `Variación ${idx + 1}`}</div>
-                          <div className="truncate text-[10px] leading-none text-slate-500">{variant.attributes ? Object.entries(variant.attributes).map(([attrId, value]) => {
-                            const name = atributos.find((item: any) => item.id === attrId)?.nombre || attrId;
-                            return `${name}: ${value}`;
-                          }).join(" · ") : ""}</div>
+                          <div className="truncate text-[10px] leading-none text-slate-500">
+                            {variant.attributes ? Object.entries(variant.attributes).map(([attrId, value], i) => {
+                              const name = atributos.find((item: any) => item.id === attrId)?.nombre || attrId;
+                              return (
+                                <span key={attrId}>
+                                  {i > 0 && " · "}
+                                  {name}: <span className="font-bold">{value}</span>
+                                </span>
+                              );
+                            }) : ""}
+                          </div>
                         </div>
 
                         <label className="block">
@@ -1105,19 +1244,6 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                             className="h-8 w-full rounded-xl border border-slate-200 bg-slate-50 px-2 text-base"
                             value={variant.cantidad}
                             onChange={(e) => updateVariantCantidad(idx, Number(e.target.value))}
-                          />
-                        </label>
-
-                        <label className="block">
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            step="0.01"
-                            className="h-8 w-full rounded-xl border border-slate-200 bg-slate-50 px-2 text-base"
-                            value={variant.precio ?? ""}
-                            onChange={(e) => updateVariantPrecio(idx, e.target.value)}
-                            placeholder="Opcional"
                           />
                         </label>
 
@@ -1336,10 +1462,11 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         subcategoria: subcategoriaRequired ? subcategoria : "",
         subsubcategoria: subsubcategoriaRequired ? subsubcategoria : "",
         tiposFlores: tiposFlores.length > 0 ? tiposFlores : undefined,
-        bodegaId,
+        bodegaId: bodegasIds[0] || bodegaId || undefined,
+        bodegas: bodegasIds.length > 0 ? bodegasIds : undefined,
         imagenes: imagenesFinal,
         descripcion,
-        caracteristicas,
+        caracteristicas: caracteristicas.trim() ? caracteristicas.split("\n").filter(c => c.trim().length > 0) : undefined,
         personalizado,
         camposPersonalizacion: personalizado ? camposPersonalizacion.filter(c => c.nombre.trim() !== "") : undefined
       });
@@ -1362,9 +1489,10 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         setSubsubcategoria("");
         setTiposFlores([]);
         setBodegaId("");
+        setBodegasIds([]);
         setImagenes([]);
         setDescripcion("");
-        setCaracteristicas([""]);
+        setCaracteristicas("");
         setCategoryPathChanged(false);
       }
     } finally {

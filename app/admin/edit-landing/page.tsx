@@ -1189,12 +1189,12 @@ export default function LandingEditor() {
     return <div className="p-8 text-center flex flex-col items-center justify-center"><Loading3DIcon /><span className="mt-4 text-slate-400 dark:text-white/30 text-sm">Cargando landing...</span></div>;
 
   return (
-    <div className="min-h-screen py-6 sm:py-12 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-6">
+    <div className="min-h-screen py-6 sm:py-12 bg-white dark:bg-slate-950 text-slate-900 dark:text-white px-4 sm:px-6 overflow-x-hidden">
       <h1 className="text-2xl font-bold mb-6">Editor de Landing</h1>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Columna izquierda: editor */}
-        <div>
+        <div className="min-w-0">
           <DragDropContext onDragEnd={onDragEnd}>
             <Droppable
               droppableId="sections"
@@ -1215,7 +1215,7 @@ export default function LandingEditor() {
                           {...provided.draggableProps}
                           className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white p-4 mb-4 rounded shadow border border-slate-200 dark:border-slate-700"
                         >
-                          <div className="flex items-start justify-between mb-3 gap-3">
+                          <div className="flex items-start justify-between mb-3 gap-3 flex-wrap">
                             <div className="flex items-center gap-2">
                               {/* Drag handle icon for section reordering */}
                               <span
@@ -1732,7 +1732,7 @@ export default function LandingEditor() {
                                             {/* Google Comments Modal Fragment */}
                                             {showGoogleCommentsModal && (
                                               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-                                                <div className="bg-white dark:bg-slate-900 p-6 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+                                                <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto mx-4">
                                                   <div className="flex justify-between items-center mb-4">
                                                     <h2 className="font-bold text-lg">Selecciona hasta 6 comentarios de Google Maps</h2>
                                                     <button className="text-slate-500 hover:text-slate-800" onClick={closeGoogleCommentsModal}>
@@ -3258,7 +3258,7 @@ export default function LandingEditor() {
         </div>
 
         {/* Columna derecha: vista previa en vivo */}
-        <div className="bg-white dark:bg-slate-950 rounded-lg shadow p-4 border border-slate-200 dark:border-slate-800 overflow-auto max-h-[calc(100vh-8rem)]">
+        <div className="min-w-0 bg-white dark:bg-slate-950 rounded-lg shadow p-4 border border-slate-200 dark:border-slate-800 overflow-auto max-h-[calc(100vh-8rem)]">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               <button
@@ -3407,8 +3407,8 @@ export default function LandingEditor() {
       </div>
 
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-900 dark:text-white p-6 rounded w-96">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 dark:text-white p-6 rounded w-96 max-w-full">
             <h2 className="font-bold mb-4">Selecciona tipo de secci+�n</h2>
             {Object.values(sectionSchemas).map((schema) => (
               <button

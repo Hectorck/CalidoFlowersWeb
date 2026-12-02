@@ -28,6 +28,7 @@ export default function ProductDetailPage({ params }) {
   const variationStorageKey = `product_variations_${producto?.id}`;
   const [currentStock, setCurrentStock] = useState(0);
   const [atributos, setAtributos] = useState<Record<string, string>>({}); // Mapeo de ID -> nombre
+  const [atributosData, setAtributosData] = useState<any[]>([]); // Datos completos de atributos con precios
   const [personalizacionValues, setPersonalizacionValues] = useState<Record<string, string>>({});
 
   const {
@@ -45,10 +46,27 @@ export default function ProductDetailPage({ params }) {
     obtenerAtributos()
       .then((attrs) => {
         const mapping: Record<string, string> = {};
-        attrs.forEach((attr: any) => {
+        // Normalizar valores al nuevo formato
+        const normalized = attrs.map(attr => ({
+          ...attr,
+          valores: (attr.valores || []).map((v: any) => {
+            if (typeof v === 'string') {
+              return { nombre: v };
+            }
+            // Eliminar precio si es undefined
+            const normalized: any = { nombre: v.nombre };
+            if (v.precio !== undefined && v.precio !== null) {
+              normalized.precio = v.precio;
+            }
+            return normalized;
+          })
+        }));
+
+        normalized.forEach((attr: any) => {
           mapping[attr.id] = attr.nombre;
         });
         setAtributos(mapping);
+        setAtributosData(normalized);
       })
       .catch((err) => console.error("Error cargando atributos:", err));
   }, []);
@@ -184,30 +202,42 @@ export default function ProductDetailPage({ params }) {
   const isEnsamblesProduct = producto.subcategoria === "1775935523162";
   const imageContainerWidthClass = isEnsamblesProduct ? "md:w-[60%]" : "md:w-[44%]";
 
-  // Obtener precio base - soportar variaciones dinámicas
-  const basePrice = (() => {
-    if (!hasVariations) return Number(producto.precio || 0);
-    
-    if (variationAttributeIds.length === 0) return Number(producto.precio || 0);
-    
+  // Obtener precio base del producto (sin variaciones)
+  const basePrice = Number(producto.precio || 0);
+
+  // Calcular precio extra de variaciones seleccionadas
+  const variationPriceExtra = (() => {
+    if (!hasVariations) return 0;
+    if (variationAttributeIds.length === 0) return 0;
+
     // Verificar que todas las variaciones estén seleccionadas
     const allSelected = variationAttributeIds.every(attrId => selectedVariations[attrId]);
-    if (!allSelected) return Number(producto.precio || 0);
-    
-    // Encontrar variante que coincida
-    const matchingVariant = stockVariants.find((variant) => {
-      const attrs = variant.attributes || {};
-      return variationAttributeIds.every(
-        (attrId) => attrs[attrId] === selectedVariations[attrId]
-      );
+    if (!allSelected) return 0;
+
+    let precioExtra = 0;
+
+    variationAttributeIds.forEach(attrId => {
+      const valorSeleccionado = selectedVariations[attrId];
+      if (!valorSeleccionado) return;
+
+      const attr = atributosData.find((a: any) => a.id === attrId);
+      if (!attr) return;
+
+      const valor = attr.valores?.find((v: any) => v.nombre === valorSeleccionado);
+      if (valor?.precio !== undefined && valor.precio !== null && valor.precio > 0) {
+        precioExtra += valor.precio;
+      }
     });
-    
-    return matchingVariant?.precio ?? Number(producto.precio || 0);
+
+    return precioExtra;
   })();
-  
+
+  // Calcular precio total (base + extra de variaciones)
+  const totalPrice = basePrice + variationPriceExtra;
+
   const { discount, hasDiscount, fakeOldPrice, finalPrice } = getCatalogPricing({
     ...producto,
-    precio: basePrice,
+    precio: totalPrice,
   });
 
   const handleAddCart = () => {
@@ -240,6 +270,7 @@ export default function ProductDetailPage({ params }) {
         ...producto,
         cantidad,
         precioBase: basePrice,
+        precioVariaciones: variationPriceExtra,
         precioUnitario: finalPrice,
         stock: maxCantidad,
         ...(hasVariations && { selectedVariations, variationAttributeIds }),
@@ -277,6 +308,9 @@ export default function ProductDetailPage({ params }) {
     return items;
   };
 
+  const descItems = parseDesc((producto as any).descripcion || "");
+  const rawDescripcion = (producto as any).descripcion || "";
+
   // Función para convertir texto entre comillas dobles a negrita
   const formatWithBoldQuotes = (text: string) => {
     if (!text) return "";
@@ -284,10 +318,29 @@ export default function ProductDetailPage({ params }) {
     return text.replace(/"([^"]+)"/g, '**$1**');
   };
 
-  const descItems = parseDesc((producto as any).descripcion || "");
-  const rawDescripcion = (producto as any).descripcion || "";
+  // Convertir características a array si es string con saltos de línea
+  const caracteristicasArray = (() => {
+    if (!producto.caracteristicas) return [];
 
-  const hasCaracteristicas = producto.caracteristicas?.length > 0;
+    // Si es array, usar tal cual
+    if (Array.isArray(producto.caracteristicas)) {
+      return producto.caracteristicas;
+    }
+
+    // Si es string, dividir por saltos de línea
+    if (typeof producto.caracteristicas === 'string') {
+      const text = producto.caracteristicas.trim();
+      if (!text) return [];
+
+      // Dividir por saltos de línea (\n, \r\n, o \r)
+      const lines = text.split(/\r?\n|\r/).filter(c => c.trim());
+      return lines;
+    }
+
+    return [];
+  })();
+
+  const hasCaracteristicas = caracteristicasArray.length > 0;
 
   const handleTabToggle = (tab: "caracteristicas") => {
     setActiveTab((prev) => (prev === tab ? null : tab));
@@ -377,11 +430,13 @@ export default function ProductDetailPage({ params }) {
 
                   {/* Panel: Características */}
                   {activeTab === "caracteristicas" && hasCaracteristicas && (
-                    <ul className="space-y-2">
-                      {producto.caracteristicas.map((c, idx) => (
+                    <ul className="space-y-3">
+                      {caracteristicasArray.map((c, idx) => (
                         <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
                           <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
-                          <Markdown>{formatWithBoldQuotes(c)}</Markdown>
+                          <div className="flex-1 block">
+                            <Markdown>{formatWithBoldQuotes(c)}</Markdown>
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -418,7 +473,7 @@ export default function ProductDetailPage({ params }) {
                 </span>
               )}
               <span className="text-3xl font-extrabold text-slate-800 dark:text-white">
-                ${finalPrice.toFixed(2)}
+                ${hasVariations ? basePrice.toFixed(2) : finalPrice.toFixed(2)}
               </span>
               {hasDiscount && (
                 <span className="text-xs font-semibold text-red-500 bg-red-50 dark:bg-red-400/10 px-2 py-0.5 rounded-full">
@@ -453,6 +508,7 @@ export default function ProductDetailPage({ params }) {
                 stockVariants={stockVariants}
                 variationAttributeIds={variationAttributeIds}
                 attributeNames={atributos}
+                attributesData={atributosData}
                 selectedVariations={selectedVariations}
                 onVariationChange={(attrId, value) => {
                   setSelectedVariations(prev => {
@@ -468,6 +524,60 @@ export default function ProductDetailPage({ params }) {
                 }}
                 onStockChange={setCurrentStock}
               />
+            )}
+
+            {/* Desglose de precios de variaciones */}
+            {hasVariations && variationAttributeIds.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {variationPriceExtra > 0 && (
+                  <div className="text-sm md:text-base text-slate-600 dark:text-white/50 space-y-1.5">
+                    <div className="flex justify-between gap-2">
+                      <span>Precio base:</span>
+                      <span className="font-semibold">${basePrice.toFixed(2)}</span>
+                    </div>
+                    {variationAttributeIds.map(attrId => {
+                      const valorSeleccionado = selectedVariations[attrId];
+                      if (!valorSeleccionado) return null;
+
+                      const attr = atributosData.find((a: any) => a.id === attrId);
+                      if (!attr) return null;
+
+                      const valor = attr.valores?.find((v: any) => v.nombre === valorSeleccionado);
+                      if (!valor?.precio || valor.precio <= 0) return null;
+
+                      return (
+                        <div key={attrId} className="flex justify-between gap-2">
+                          <span className="truncate">+ {attr.nombre}: {valorSeleccionado}</span>
+                          <span className="font-semibold whitespace-nowrap">+$ {valor.precio.toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Línea horizontal */}
+                <div className="h-px bg-slate-200 dark:bg-white/10 my-3" />
+
+                {/* Precio total */}
+                <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-3">
+                  <span className="text-sm md:text-base font-semibold text-slate-700 dark:text-white/80">Precio total:</span>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    {hasDiscount && (
+                      <span className="text-xs md:text-sm text-slate-400 dark:text-white/20 line-through">
+                        ${fakeOldPrice?.toFixed(2)}
+                      </span>
+                    )}
+                    <span className="text-3xl md:text-4xl font-extrabold text-slate-800 dark:text-white">
+                      ${finalPrice.toFixed(2)}
+                    </span>
+                    {hasDiscount && (
+                      <span className="text-xs md:text-sm font-semibold text-red-500 bg-red-50 dark:bg-red-400/10 px-2 md:px-3 py-0.5 md:py-1 rounded-full">
+                        {discount}% OFF
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
 
             {/* Campos de personalización */}
@@ -654,11 +764,13 @@ export default function ProductDetailPage({ params }) {
           {activeTab && (
             <div className="border border-t-0 border-slate-200 dark:border-white/[0.08] rounded-b-xl px-4 py-4 bg-slate-50 dark:bg-white/[0.02]">
               {activeTab === "caracteristicas" && hasCaracteristicas && (
-                <ul className="space-y-2">
-                  {producto.caracteristicas.map((c, idx) => (
+                <ul className="space-y-3">
+                  {caracteristicasArray.map((c, idx) => (
                     <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
                       <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
-                      <Markdown>{c}</Markdown>
+                      <div className="flex-1 block">
+                        <Markdown>{formatWithBoldQuotes(c)}</Markdown>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -669,7 +781,7 @@ export default function ProductDetailPage({ params }) {
         {/* ── FIN TABS móvil ───────────────────────────────────── */}
 
       {/* Productos relacionados */}
-      <div className="max-w-7xl mx-auto w-full px-1 sm:px-3 pb-10">
+      <div className="max-w-7xl mx-auto w-full px-1 sm:px-3 pb-10 overflow-x-hidden">
         <RelatedProductsCarousel productos={relacionados} title="Productos relacionados" />
       </div>
     </div>

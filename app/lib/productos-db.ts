@@ -3,7 +3,6 @@ export interface StockVariant {
   talla?: string;
   color?: string;
   cantidad: number;
-  precio?: number;
   attributes?: Record<string, string>;
   label?: string;
   variantKey?: string;
@@ -27,6 +26,7 @@ export interface Producto {
   subsubcategoria?: string;
   tiposFlores?: string[];
   bodegaId?: string;
+  bodegas?: string[];
   destacado?: boolean;
   createdAt?: number | Date;
   fechaCreacion?: any;
@@ -145,31 +145,33 @@ import {
 
 const COLLECTION = "productos";
 
-// Obtener productos por bodega
+// Obtener productos por bodega (soporta multi-bodega: campo `bodegas` array
+// y `bodegaId` legacy para productos antiguos)
 export async function obtenerProductosPorBodega(bodegaId: string, opts: any = {}) {
-  const q = query(
-    collection(db, COLLECTION),
-    where("bodegaId", "==", bodegaId)
-  );
-  const snapshot = await getDocs(q);
-  let productos = snapshot.docs.map(doc => {
-    const data = doc.data();
-    const producto = { id: doc.id, ...data };
-    
-    // Normalizar createdAt
-    if (!producto.createdAt) {
-      if (data.fechaCreacion && typeof data.fechaCreacion.toMillis === 'function') {
-        producto.createdAt = data.fechaCreacion.toMillis();
-      } else if (data.fechaCreacion && typeof data.fechaCreacion === 'number') {
-        producto.createdAt = data.fechaCreacion;
-      } else {
-        producto.createdAt = 0;
+  const snapshot = await getDocs(collection(db, COLLECTION));
+  let productos = snapshot.docs
+    .map(doc => {
+      const data = doc.data();
+      const producto = { id: doc.id, ...data };
+
+      // Normalizar createdAt
+      if (!producto.createdAt) {
+        if (data.fechaCreacion && typeof data.fechaCreacion.toMillis === 'function') {
+          producto.createdAt = data.fechaCreacion.toMillis();
+        } else if (data.fechaCreacion && typeof data.fechaCreacion === 'number') {
+          producto.createdAt = data.fechaCreacion;
+        } else {
+          producto.createdAt = 0;
+        }
       }
-    }
-    
-    return producto;
-  });
-  
+
+      return producto;
+    })
+    .filter((p: any) =>
+      (Array.isArray(p.bodegas) && p.bodegas.includes(bodegaId)) ||
+      p.bodegaId === bodegaId
+    );
+
   return filtrarProductosConStock(productos, opts);
 }
 

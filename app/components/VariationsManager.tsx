@@ -17,6 +17,7 @@ interface VariationsManagerProps {
   stockVariants: StockVariant[];
   variationAttributeIds: string[];
   attributeNames: Record<string, string>; // Mapeo de ID -> nombre del atributo
+  attributesData: any[]; // Datos completos de atributos con precios
   selectedVariations: Record<string, string>; // Mapeo de atributoId -> valor seleccionado
   onVariationChange: (attrId: string, value: string) => void;
   onStockChange?: (stock: number) => void;
@@ -26,16 +27,17 @@ export default function VariationsManager({
   stockVariants,
   variationAttributeIds,
   attributeNames,
+  attributesData,
   selectedVariations,
   onVariationChange,
   onStockChange,
 }: VariationsManagerProps) {
   // Calcular opciones disponibles para cada atributo
   const availableOptions = useMemo(() => {
-    const formatted: Record<string, string[]> = {};
+    const formatted: Record<string, Array<{ nombre: string; precio?: number }>> = {};
 
     variationAttributeIds.forEach((targetAttrId) => {
-      const values = new Set<string>();
+      const valuesSet = new Set<string>();
 
       stockVariants.forEach((variant) => {
         if (variant.cantidad <= 0) {
@@ -56,15 +58,25 @@ export default function VariationsManager({
         });
 
         if (isCompatibleWithOtherSelections && attrs[targetAttrId]) {
-          values.add(attrs[targetAttrId]);
+          valuesSet.add(attrs[targetAttrId]);
         }
       });
 
-      formatted[targetAttrId] = Array.from(values).sort();
+      // Obtener datos de precios del atributo
+      const attrData = attributesData.find((a: any) => a.id === targetAttrId);
+      const valoresConPrecio = Array.from(valuesSet).map(valorNombre => {
+        const valorData = attrData?.valores?.find((v: any) => v.nombre === valorNombre);
+        return {
+          nombre: valorNombre,
+          precio: valorData?.precio
+        };
+      });
+
+      formatted[targetAttrId] = valoresConPrecio.sort((a, b) => a.nombre.localeCompare(b.nombre));
     });
 
     return formatted;
-  }, [stockVariants, variationAttributeIds, selectedVariations]);
+  }, [stockVariants, variationAttributeIds, selectedVariations, attributesData]);
 
   // Calcular stock disponible
   const currentStock = useMemo(() => {

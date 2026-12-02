@@ -6,6 +6,7 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  z-index: -1;
 }
 
 /* Textura floral acuarela de fondo (guardar en /public/textures/calido-floral.jpg) */

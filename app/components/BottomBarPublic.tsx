@@ -1,18 +1,22 @@
 
 "use client";
 import React from "react";
+import { usePathname } from "next/navigation";
 import { useUser } from "../context/UserContext";
 
 const publicItems = [
   { name: "Inicio", path: "/", icon: "home" },
-  { name: "Productos", path: "/products-by-category", icon: "store" },
+  { name: "Productos", path: "/productos", icon: "store" },
   { name: "Carrito", path: "/cart", icon: "shopping_bag" },
   { name: "Buscar", path: "/search-results", icon: "search" },
 ];
 
 export default function BottomBarPublic() {
   const { carrito } = useUser();
+  const pathname = usePathname();
   const cartCount = carrito?.length ?? 0;
+
+  if (pathname?.startsWith("/admin")) return null;
 
   return (
     <nav

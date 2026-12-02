@@ -258,16 +258,40 @@ export default function HeroSection({
   // Precargar la siguiente imagen en paralelo para transición suave sin parpadeo
   React.useEffect(() => {
     if (heroItems.length <= 1) return;
-    
+
     // Precargar la siguiente imagen
     const nextIndex = (currentIndex + 1) % heroItems.length;
     const nextImage = heroItems[nextIndex]?.image;
-    
+
     if (nextImage) {
       const img = new window.Image();
       img.src = nextImage;
     }
   }, [currentIndex, heroItems]);
+
+  // Screen type detection
+  const [screenType, setScreenType] = React.useState<"mobile" | "tablet" | "desktop">("desktop");
+
+  React.useEffect(() => {
+    // Debounce resize para mejorar rendimiento en iOS
+    let timeoutId: NodeJS.Timeout;
+    const update = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        const w = window.innerWidth;
+        if (w < 640) setScreenType("mobile");
+        else if (w < 1024) setScreenType("tablet");
+        else setScreenType("desktop");
+      }, 150);
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    return () => {
+      clearTimeout(timeoutId);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   // ── Return condicional DESPUÉS de todos los hooks ────────────────────────
   if (!heroItems.length) return null;
@@ -354,41 +378,15 @@ export default function HeroSection({
     textAlign,
   };
 
-
-  const [screenType, setScreenType] = React.useState<"mobile" | "tablet" | "desktop">("desktop");
-
-
-
-React.useEffect(() => {
-  // Debounce resize para mejorar rendimiento en iOS
-  let timeoutId: NodeJS.Timeout;
-  const update = () => {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => {
-      const w = window.innerWidth;
-      if (w < 640) setScreenType("mobile");
-      else if (w < 1024) setScreenType("tablet");
-      else setScreenType("desktop");
-    }, 150);
+  const innerStyle: React.CSSProperties = {
+    aspectRatio:
+      screenType === "mobile"
+        ? "6 / 5"
+        : screenType === "tablet"
+        ? "11 / 9"
+        : "2400 / 1300",
+    overflow: "hidden",
   };
-
-  update();
-  window.addEventListener("resize", update);
-  return () => {
-    clearTimeout(timeoutId);
-    window.removeEventListener("resize", update);
-  };
-}, []);
-
-const innerStyle: React.CSSProperties = {
-  aspectRatio:
-    screenType === "mobile"
-      ? "6 / 5"
-      : screenType === "tablet"
-      ? "11 / 9"
-      : "2400 / 1300",
-  overflow: "hidden",
-};
 
 
   return (

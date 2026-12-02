@@ -109,7 +109,7 @@ export default function RelatedProductsCarousel({
       {productosLimitados.length > 0 ? (
         <div
           ref={containerRef}
-          className={`relative overflow-visible ${hasCarousel ? "w-full px-10 sm:px-6 md:px-12" : "w-auto"}`}
+          className={`relative overflow-hidden ${hasCarousel ? "w-full px-10 sm:px-6 md:px-12" : "w-auto"}`}
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
@@ -145,7 +145,7 @@ export default function RelatedProductsCarousel({
           <div
             className="grid place-items-center justify-center md:justify-start"
             style={{
-              gridTemplateColumns: `repeat(${effectiveItemsPerView}, ${effectiveItemsPerView === 1 ? "340px" : "280px"})`,
+              gridTemplateColumns: `repeat(${effectiveItemsPerView}, ${effectiveItemsPerView === 1 ? "minmax(0, 1fr)" : "280px"})`,
               width: effectiveItemsPerView === 1 ? "100%" : "fit-content",
               gap: hasCarousel ? "0.25rem" : "0.25rem",
               animation: isAnimating
@@ -159,8 +159,9 @@ export default function RelatedProductsCarousel({
               <div
                 key={`${prod.id}-${currentIndex}-${idx}`}
                 className="transition-all duration-300 flex flex-col items-stretch justify-stretch"
-                style={{ 
-                  width: effectiveItemsPerView === 1 ? "340px" : "280px",
+                style={{
+                  width: effectiveItemsPerView === 1 ? "100%" : "280px",
+                  maxWidth: effectiveItemsPerView === 1 ? "340px" : "280px",
                   minWidth: 0
                 }}
               >

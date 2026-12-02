@@ -2,6 +2,9 @@ import React from "react";
 import ReactMarkdown from "react-markdown";
 
 export default function Markdown({ children }: { children: string }) {
+  // Convertir "texto" a **texto** para soportar negrita con comillas dobles
+  const processedText = children.replace(/"([^"]+)"/g, '**$1**');
+
   return (
     <ReactMarkdown
       components={{
@@ -12,7 +15,7 @@ export default function Markdown({ children }: { children: string }) {
       // linkTarget removed in react-markdown v9+
       skipHtml={false}
     >
-      {children}
+      {processedText}
     </ReactMarkdown>
   );
 }

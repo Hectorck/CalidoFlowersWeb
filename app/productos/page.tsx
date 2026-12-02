@@ -24,6 +24,7 @@ import {
 import { collection, query, onSnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { obtenerTiposFlores } from "../lib/tipos-flores-db";
+import { obtenerBodegas, type Bodega } from "../lib/bodegas-db";
 
 /* ───────────────────────── Constantes y helpers ───────────────────────── */
 
@@ -42,6 +43,7 @@ const ALIASES: Record<string, string[]> = {
   subsub: ["subsubcat", "subsubcategory"],
   tipo: ["tipos"],
   q: ["buscar"],
+  coleccion: ["bodega"],
 };
 
 const BORDER = "var(--color-paper-line)";
@@ -224,6 +226,196 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
+/* ───────────────────────── Modal: Seleccione una colección ───────────────────────── */
+
+function ColeccionSelector({
+  bodegas,
+  loaded,
+  selectedId,
+  onSelect,
+  onClose,
+}: {
+  bodegas: Bodega[];
+  loaded: boolean;
+  selectedId: string;
+  onSelect: (b: Bodega) => void;
+  onClose: () => void;
+}) {
+  // Bloquea el scroll de fondo y permite cerrar con Esc
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-500"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-colecciones"
+    >
+      {/* Fondo: difumina el catálogo y cierra al tocar fuera */}
+      <div
+        className="absolute inset-0 bg-black/25 backdrop-blur-md"
+        onClick={onClose}
+      />
+
+      <div className="relative w-full max-w-lg animate-in zoom-in-95 slide-in-from-bottom-6 duration-700">
+        {/* Manchas de acuarela detrás de la tarjeta */}
+        <div
+          className="pointer-events-none absolute -left-10 -top-10 h-44 w-44 rounded-full opacity-70 blur-3xl"
+          style={{ background: "var(--color-blush)" }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-10 -right-8 h-44 w-44 rounded-full opacity-70 blur-3xl"
+          style={{ background: "var(--color-butter)" }}
+        />
+
+        <div
+          className="relative rounded-[28px] border px-5 py-7 shadow-2xl sm:px-8 sm:py-9"
+          style={{ background: "var(--card)", borderColor: BORDER }}
+        >
+          {/* Cerrar */}
+          <button
+            type="button"
+            aria-label="Cerrar y ver todo el catálogo"
+            onClick={onClose}
+            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105 hover:bg-[var(--color-cream-dark)]"
+            style={{ color: "var(--color-ink)" }}
+          >
+            <span className="material-icons-round text-[20px]">close</span>
+          </button>
+
+          {/* Encabezado */}
+          <div className="mb-6 text-center sm:mb-7">
+            <div
+              className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl shadow-md"
+              style={{ background: "var(--color-blush)", color: "var(--color-ink)" }}
+            >
+              <span className="material-icons-round text-3xl">local_florist</span>
+            </div>
+            <h2
+              id="titulo-colecciones"
+              className="text-2xl font-bold tracking-tight sm:text-3xl"
+              style={{ fontFamily: "var(--font-heading-family)", color: "var(--color-ink)" }}
+            >
+              Seleccione una colección
+            </h2>
+            <p className="mt-2 text-sm" style={{ color: "var(--color-ink-soft)" }}>
+              Elige una para ver sus productos exclusivos
+            </p>
+          </div>
+
+          {/* Lista */}
+          {!loaded ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-[72px] animate-pulse rounded-2xl"
+                  style={{ background: "var(--color-cream-dark)" }}
+                />
+              ))}
+            </div>
+          ) : bodegas.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <span
+                className="material-icons-round text-4xl"
+                style={{ color: "var(--color-ink-soft)" }}
+              >
+                inventory_2
+              </span>
+              <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
+                No hay colecciones disponibles en este momento
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[50vh] space-y-3 overflow-y-auto pr-1 [scrollbar-width:thin]">
+              {bodegas.map((b, i) => {
+                const active = b.id === selectedId;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => onSelect(b)}
+                    style={{
+                      animationDelay: `${150 + i * 90}ms`,
+                      background: active ? "var(--color-blush)" : "var(--card)",
+                      borderColor: active ? "var(--color-blush)" : BORDER,
+                      color: "var(--color-ink)",
+                    }}
+                    className="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:bg-[var(--color-cream-dark)] active:scale-[0.98] animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500"
+                  >
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold transition-colors"
+                      style={{
+                        background: active ? "var(--card)" : "var(--color-blush)",
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      {active ? (
+                        <span className="material-icons-round text-[20px]">check</span>
+                      ) : (
+                        i + 1
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-base font-semibold">{b.nombre}</h3>
+                        {b.esNuevaColeccion && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                            style={{ background: "var(--color-butter)", color: "var(--color-ink)" }}
+                          >
+                            Nueva
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className="mt-0.5 flex items-center gap-1 text-xs"
+                        style={{ color: "var(--color-ink-soft)" }}
+                      >
+                        <span className="material-icons-round text-[14px]">schedule</span>
+                        Entrega en {b.tiempoEntrega}h
+                      </p>
+                    </div>
+
+                    <span
+                      className="material-icons-round transition-transform duration-300 group-hover:translate-x-1"
+                      style={{ color: "var(--color-ink-soft)" }}
+                    >
+                      arrow_forward
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Salida: ver todo sin escoger */}
+          <div className="mt-6 text-center">
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-sm underline underline-offset-4 transition-opacity hover:opacity-70"
+              style={{ color: "var(--color-ink-soft)" }}
+            >
+              Ver todo el catálogo
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ───────────────────────── Página ───────────────────────── */
 
 function ProductosContent() {
@@ -244,6 +436,7 @@ function ProductosContent() {
   const subcategoria = getParam("sub", "subcat", "subcategory");
   const subsubcategoria = getParam("subsub", "subsubcat", "subsubcategory");
   const tipoFlor = getParam("tipo", "tipos");
+  const bodega = getParam("coleccion", "bodega");
   const q = getParam("q", "buscar");
   const precioMin = getParam("min");
   const precioMax = getParam("max");
@@ -254,10 +447,14 @@ function ProductosContent() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
   const [tiposFlores, setTiposFlores] = useState<string[]>([]);
+  const [bodegas, setBodegas] = useState<Bodega[]>([]);
+  const [bodegasLoaded, setBodegasLoaded] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [categorias, setCategorias] = useState<any[]>([]);
   const [productsPerPage, setProductsPerPage] = useState(10);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // El selector se muestra de entrada si no viene una colección en la URL
+  const [selectorOpen, setSelectorOpen] = useState(!bodega);
 
   /* ---- Actualizar la URL ---- */
   const updateParams = useCallback(
@@ -275,6 +472,26 @@ function ProductosContent() {
   );
   const updateRef = useRef(updateParams);
   updateRef.current = updateParams;
+
+  /* ---- Selector de colecciones ---- */
+  // Se muestra siempre al entrar a /productos sin colección en la URL
+  const closeSelector = useCallback(() => {
+    setSelectorOpen(false);
+  }, []);
+
+  const chooseBodega = (b: Bodega) => {
+    updateParams({ coleccion: b.id });
+    setSelectorOpen(false);
+  };
+
+  // Si la colección de la URL no existe, volvemos a pedir que elija una
+  useEffect(() => {
+    if (!bodegasLoaded || !bodega || bodegas.length === 0) return;
+    if (!bodegas.some((b) => b.id === bodega)) {
+      updateRef.current({ coleccion: null });
+      setSelectorOpen(true);
+    }
+  }, [bodegasLoaded, bodega, bodegas]);
 
   /* ---- Búsqueda con debounce (sincronizada con ?q=) ---- */
   const [searchInput, setSearchInput] = useState(q);
@@ -326,6 +543,7 @@ function ProductosContent() {
       sub: null,
       subsub: null,
       tipo: null,
+      coleccion: null,
       q: null,
       min: null,
       max: null,
@@ -350,6 +568,10 @@ function ProductosContent() {
     obtenerTiposFlores().then((tipos) => {
       setTiposFlores(tipos.map((t) => t.nombre || t.id));
     });
+    obtenerBodegas()
+      .then((bs) => setBodegas(bs))
+      .catch(() => setBodegas([]))
+      .finally(() => setBodegasLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -474,6 +696,11 @@ function ProductosContent() {
         )
           return false;
 
+        if (bodega) {
+          const enBodegas = Array.isArray(p.bodegas) && p.bodegas.includes(bodega);
+          if (!enBodegas && p.bodegaId !== bodega) return false;
+        }
+
         return true;
       })
       .sort((a: any, b: any) => {
@@ -493,6 +720,7 @@ function ProductosContent() {
     precioMax,
     orden,
     tipoFlor,
+    bodega,
   ]);
 
   const totalPages = Math.max(1, Math.ceil(productosFiltrados.length / productsPerPage));
@@ -508,6 +736,8 @@ function ProductosContent() {
   const selectedSub = subOptions.find((s) => sameCategoryId(s.id, subcategoria));
   const tipoLabel =
     tiposFlores.find((t) => norm(t) === norm(tipoFlor)) || tipoFlor;
+  const selectedBodega = bodegas.find((b) => b.id === bodega);
+  const bodegaLabel = selectedBodega?.nombre || bodega;
 
   const catOptions: Opt[] = [
     { value: "", label: "Todas" },
@@ -532,6 +762,12 @@ function ProductosContent() {
       : "";
 
   const activeChips: { key: string; label: string; clear: () => void }[] = [];
+  if (bodega)
+    activeChips.push({
+      key: "coleccion",
+      label: bodegaLabel,
+      clear: () => updateParams({ coleccion: null }),
+    });
   if (categoria)
     activeChips.push({
       key: "cat",
@@ -605,7 +841,65 @@ function ProductosContent() {
       className="min-h-screen flex flex-col"
       style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
     >
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+      {/* Modal de colecciones: aparece de entrada sobre el catálogo difuminado */}
+      {selectorOpen && (
+        <ColeccionSelector
+          bodegas={bodegas}
+          loaded={bodegasLoaded}
+          selectedId={bodega}
+          onSelect={chooseBodega}
+          onClose={closeSelector}
+        />
+      )}
+
+      <main
+        aria-hidden={selectorOpen}
+        className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12"
+      >
+        {/* ───── Colección activa (acceso directo al selector) ───── */}
+        {bodegasLoaded && bodegas.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectorOpen(true)}
+            className="group mb-4 flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition-all hover:shadow-md sm:px-5"
+            style={{
+              background: selectedBodega ? "var(--color-blush)" : "var(--card)",
+              borderColor: selectedBodega ? "var(--color-blush)" : BORDER,
+              color: "var(--color-ink)",
+            }}
+          >
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+              style={{ background: "var(--card)" }}
+            >
+              <span className="material-icons-round text-[22px]">local_florist</span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span
+                className="block text-[11px] font-semibold uppercase tracking-[0.18em]"
+                style={{ color: "var(--color-ink-soft)" }}
+              >
+                Colección
+              </span>
+              <span className="block truncate text-base font-semibold">
+                {selectedBodega ? selectedBodega.nombre : "Todas las colecciones"}
+              </span>
+              {selectedBodega && (
+                <span className="text-xs" style={{ color: "var(--color-ink-soft)" }}>
+                  Entrega en {selectedBodega.tiempoEntrega}h
+                </span>
+              )}
+            </span>
+            <span className="inline-flex items-center gap-1 text-sm font-medium">
+              <span className="hidden sm:inline">
+                {selectedBodega ? "Cambiar" : "Elegir colección"}
+              </span>
+              <span className="material-icons-round text-[20px] transition-transform group-hover:translate-x-0.5">
+                swap_horiz
+              </span>
+            </span>
+          </button>
+        )}
 
         {/* ───── Barra de filtros ───── */}
         <div
@@ -992,7 +1286,7 @@ function ProductosContent() {
       {/* ───── Panel de filtros para móvil (bottom sheet) ───── */}
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-end md:hidden"
+          className="fixed inset-0 z-[90] flex items-end md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Filtros"

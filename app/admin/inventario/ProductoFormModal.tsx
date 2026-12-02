@@ -1,11 +1,24 @@
 "use client";
 import React from "react";
+import { createPortal } from "react-dom";
 import ProductoForm from "./ProductoForm";
 
 export default function ProductoFormModal({ show, onClose, initialData, onSave }) {
-  if (!show) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-purple-900/80 via-black/70 to-slate-900/90 backdrop-blur-sm">
+  React.useEffect(() => {
+    if (!show) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [show]);
+
+  if (!show || typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      className="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-purple-900/80 via-black/70 to-slate-900/90 backdrop-blur-sm"
+      style={{ position: "fixed", inset: 0, zIndex: 100000 }}
+    >
       <div
         className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-6xl mx-2 relative animate-fade-in border-4 border-purple-700/60 flex flex-col"
         style={{
@@ -54,7 +67,8 @@ export default function ProductoFormModal({ show, onClose, initialData, onSave }
           }
         }
       `}</style>
-    </div>
+    </div>,
+    document.body
   );
 }
 

@@ -328,8 +328,9 @@ export const Navbar = () => {
     <>
 
       <nav
+        id="main-navbar"
         className="sticky top-0 border-b py-3 shadow-sm backdrop-blur-md overflow-visible"
-        style={{ background: BRAND.bg, borderColor: BRAND.border, zIndex: 9999 }}
+        style={{ background: BRAND.bg, borderColor: BRAND.border, zIndex: 10 }}
       >
         {/* ── Header principal ── */}
         <div

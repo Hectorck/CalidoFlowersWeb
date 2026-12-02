@@ -130,13 +130,13 @@ export default function AdminInventario() {
     });
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950">
-      <div className="flex-1 w-full py-6 sm:py-15 px-4 pt-4 pb-24">
+    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950 overflow-x-hidden">
+      <div className="flex-1 w-full min-w-0 py-6 sm:py-15 px-4 pt-4 pb-24">
 
         {/* NAV ADMIN */}
-        <div className="flex gap-2 mb-6">
+        <div className="flex gap-2 mb-6 flex-wrap">
           <button
-            className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
+            className={`flex-1 min-w-0 py-3 px-2 rounded-xl font-bold border-2 transition-all ${
               vista === "productos"
                 ? "bg-purple-700 text-white border-purple-700"
                 : "bg-white text-purple-700 border-purple-700"
@@ -147,7 +147,7 @@ export default function AdminInventario() {
           </button>
 
           <button
-            className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
+            className={`flex-1 min-w-0 py-3 px-2 rounded-xl font-bold border-2 transition-all ${
               vista === "variaciones"
                 ? "bg-indigo-700 text-white border-indigo-700"
                 : "bg-white text-indigo-700 border-indigo-700"
@@ -158,7 +158,7 @@ export default function AdminInventario() {
           </button>
 
           <button
-            className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
+            className={`flex-1 min-w-0 py-3 px-2 rounded-xl font-bold border-2 transition-all ${
               vista === "tipos-flores"
                 ? "bg-green-700 text-white border-green-700"
                 : "bg-white text-green-700 border-green-700"
@@ -169,7 +169,7 @@ export default function AdminInventario() {
           </button>
 
           <button
-            className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
+            className={`flex-1 min-w-0 py-3 px-2 rounded-xl font-bold border-2 transition-all ${
               vista === "categorias"
                 ? "bg-blue-700 text-white border-blue-700"
                 : "bg-white text-blue-700 border-blue-700"
@@ -180,7 +180,7 @@ export default function AdminInventario() {
           </button>
 
           <button
-            className={`flex-1 py-3 rounded-xl font-bold border-2 transition-all ${
+            className={`flex-1 min-w-0 py-3 px-2 rounded-xl font-bold border-2 transition-all ${
               vista === "bodegas"
                 ? "bg-red-700 text-white border-red-700"
                 : "bg-white text-red-700 border-red-700"
@@ -195,7 +195,7 @@ export default function AdminInventario() {
         {vista === "productos" && (
           <>
             {/* RESUMEN */}
-            <div className="flex gap-8 items-center mb-4 text-base text-slate-700 dark:text-slate-200">
+            <div className="flex gap-x-8 gap-y-1 items-center mb-4 text-base text-slate-700 dark:text-slate-200 flex-wrap">
               <div>Total: <b>{resumen.total}</b></div>
               <div>Stock: <b>{resumen.conStock}</b></div>
               <div>Poco: <b>{resumen.pocoStock}</b></div>
