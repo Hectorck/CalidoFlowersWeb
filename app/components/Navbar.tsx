@@ -509,7 +509,7 @@ export const Navbar = () => {
 
                 {userMenu && (
                   <div
-                    className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden z-50"
+                    className="absolute right-0 mt-2 w-48 rounded-2xl border shadow-xl overflow-hidden z-[100]"
                     style={{ background: BRAND.bgSoft, borderColor: BRAND.border }}
                   >
                     <a
