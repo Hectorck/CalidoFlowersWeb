@@ -348,9 +348,11 @@ function ProductoCard({
   const variationAttributeIds = producto?.variationAttributeIds || [];
   const stockVariants = producto?.stockVariants || [];
 
-  const totalStock = hasVariations
+  // Las variaciones fijas no tienen stock propio: si no hay variantes con
+  // stock (stockVariants vacío) se usa el stock general del producto.
+  const totalStock = stockVariants.length > 0
     ? stockVariants.reduce((sum: number, v: any) => sum + (v?.cantidad || 0), 0) || 0
-    : producto?.stock || 0;
+    : (producto?.stock ?? 0);
   const sinStock = totalStock === 0;
 
   const { basePrice, discount, hasDiscount, fakeOldPrice, finalPrice } =

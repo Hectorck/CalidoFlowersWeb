@@ -33,12 +33,13 @@ export interface Producto {
   [key: string]: any;
 }
 
-/** Stock total: suma variantes si el producto tiene variaciones */
+/** Stock total: suma variantes si el producto tiene variantes con stock.
+ *  Las variaciones fijas no tienen stock propio: se usa el stock general. */
 export function getStockTotal(producto: Producto): number {
   const variants = Array.isArray(producto.stockVariants)
     ? producto.stockVariants
     : [];
-  if (producto.hasVariations || variants.length > 0) {
+  if (variants.length > 0) {
     return variants.reduce(
       (sum, v) => sum + Number(v?.cantidad || 0),
       0
@@ -52,7 +53,7 @@ export function productoTieneStockDisponible(producto: Producto): boolean {
   const variants = Array.isArray(producto.stockVariants)
     ? producto.stockVariants
     : [];
-  if (producto.hasVariations || variants.length > 0) {
+  if (variants.length > 0) {
     return getStockTotal(producto) > 0;
   }
   if (typeof producto.stock !== "number") return true;

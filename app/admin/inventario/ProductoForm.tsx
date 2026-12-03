@@ -1175,9 +1175,6 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                               Fija
                             </button>
                           </div>
-                          {isFixedAttr && (
-                            <p className="text-[11px] text-slate-500">La variación fija no genera combinaciones ni stock propio: usa el stock general del producto (o el de la variante normal seleccionada).</p>
-                          )}
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Configura precios por valor</span>
                             <button
@@ -1266,18 +1263,34 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                     {stockVariants.map((variant, idx) => (
                       <div key={`${variant.label || idx}-${idx}`} className="grid items-center gap-2 px-3 py-2 md:grid-cols-[minmax(0,1.8fr)_90px_52px]">
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium leading-none text-slate-900">{variant.label || `Variación ${idx + 1}`}</div>
-                          <div className="truncate text-[10px] leading-none text-slate-500">
-                            {variant.attributes ? Object.entries(variant.attributes).map(([attrId, value], i) => {
-                              const name = atributos.find((item: any) => item.id === attrId)?.nombre || attrId;
-                              return (
-                                <span key={attrId}>
-                                  {i > 0 && " · "}
-                                  {name}: <span className="font-bold">{value}</span>
-                                </span>
-                              );
-                            }) : ""}
+                          <div className="truncate text-sm font-medium leading-none text-slate-900">
+                            {variant.label
+                              ? variant.label.split(" · ").map((part, i) => {
+                                  const idx = part.indexOf(": ");
+                                  if (idx === -1) return <span key={i}>{i > 0 && " · "}{part}</span>;
+                                  return (
+                                    <span key={i}>
+                                      {i > 0 && " · "}
+                                      {part.slice(0, idx + 2)}
+                                      <span className="font-bold text-slate-950">{part.slice(idx + 2)}</span>
+                                    </span>
+                                  );
+                                })
+                              : `Variación ${idx + 1}`}
                           </div>
+                          {!variant.label && variant.attributes && (
+                            <div className="truncate text-[10px] leading-none text-slate-500">
+                              {Object.entries(variant.attributes).map(([attrId, value], i) => {
+                                const name = atributos.find((item: any) => item.id === attrId)?.nombre || attrId;
+                                return (
+                                  <span key={attrId}>
+                                    {i > 0 && " · "}
+                                    {name}: <span className="font-bold">{value}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
 
                         <label className="block">
