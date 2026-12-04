@@ -5,6 +5,19 @@ import { useToast, Toast } from "../context/ToastContext";
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useToast();
+  const [topOffset, setTopOffset] = React.useState(96);
+
+  React.useEffect(() => {
+    const navbar = document.getElementById("main-navbar");
+    const update = () => {
+      if (navbar) {
+        setTopOffset(navbar.getBoundingClientRect().height + 16);
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   const getIcon = (type: string) => {
     switch (type) {
@@ -65,7 +78,11 @@ const ToastContainer: React.FC = () => {
   };
 
   return (
-    <div className="fixed top-25 right-4 flex flex-col gap-3 pointer-events-none z-50 max-w-sm">
+    <div
+      id="toast-container"
+      className="fixed right-4 flex flex-col gap-3 pointer-events-none z-50 max-w-sm"
+      style={{ top: topOffset, position: "fixed", zIndex: 50 }}
+    >
       {toasts.map((toast: Toast) => {
         const styles = getStyles(toast.type);
         return (
