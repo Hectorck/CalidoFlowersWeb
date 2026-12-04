@@ -636,6 +636,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         return {
           cantidad: previous?.cantidad ?? 0,
           precio: previous?.precio,
+          imagenIndice: previous?.imagenIndice,
           label: getVariantLabel(attributes),
           attributes,
           variantKey: key,
