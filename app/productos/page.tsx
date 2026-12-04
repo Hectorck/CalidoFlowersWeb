@@ -1,7 +1,8 @@
 "use client";
 
-import {
+import React, {
   Suspense,
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -21,7 +22,7 @@ import {
   productMatchesSubcategoria,
   productMatchesSubsubcategoria,
 } from "../lib/categorias-db";
-import { collection, query, onSnapshot } from "firebase/firestore";
+import { collection, query, getDocs } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 import { obtenerBodegas, type Bodega } from "../lib/bodegas-db";
@@ -48,6 +49,38 @@ const ALIASES: Record<string, string[]> = {
 
 const BORDER = "var(--color-paper-line)";
 
+// Grilla: 2 cols (móvil) → 3 cols (tablet) → 4 cols (desktop)
+const GRID_CLS = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4";
+
+// Caché en sessionStorage (stale-while-revalidate)
+const K_CATS = "prod:categorias";
+const K_TIPOS = "prod:tipos";
+const K_BODEGAS = "prod:bodegas";
+const K_PRODS = "prod:productos";
+const TTL_META = 10 * 60_000;
+const TTL_PRODS = 2 * 60_000;
+const FETCH_TIMEOUT = 15_000;
+
+function readCache<T>(key: string, ttl: number): T | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const { t, d } = JSON.parse(raw);
+    if (typeof t !== "number" || Date.now() - t > ttl) return null;
+    return d as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, data: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d: data }));
+  } catch {
+    /* cuota llena o modo privado: se ignora */
+  }
+}
+
 const norm = (s: unknown) =>
   String(s ?? "")
     .normalize("NFD")
@@ -59,6 +92,16 @@ const finalPrice = (p: any) => {
   const base = Number(p.precio || 0);
   const d = Number(p.descuento || 0);
   return d > 0 && d < 100 ? base * (1 - d / 100) : base;
+};
+
+// createdAt puede ser number, Date, string o Timestamp de Firestore
+const toMillis = (v: any): number => {
+  if (!v) return 0;
+  if (typeof v === "number") return v;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  if (typeof v.seconds === "number") return v.seconds * 1000;
+  const t = new Date(v).getTime();
+  return Number.isNaN(t) ? 0 : t;
 };
 
 function getPageList(total: number, current: number): (number | "…")[] {
@@ -77,9 +120,35 @@ function getPageList(total: number, current: number): (number | "…")[] {
 
 type Opt = { value: string; label: string };
 
+type Indexed = {
+  p: any;
+  nombre: string;
+  desc: string;
+  price: number;
+  created: number;
+  tipos: string[];
+};
+
+/** Bloquea el scroll de fondo y cierra con Esc mientras `active` sea true */
+function useModalBehavior(active: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [active, onClose]);
+}
+
 /* ───────────────────────── UI: piezas pequeñas ───────────────────────── */
 
-function Chip({
+const Chip = React.memo(function Chip({
   active,
   onClick,
   children,
@@ -93,7 +162,7 @@ function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-medium transition-all active:scale-95"
+      className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-medium transition-all active:scale-95"
       style={{
         background: active ? "var(--color-blush)" : "var(--card)",
         borderColor: active ? "var(--color-blush)" : BORDER,
@@ -104,9 +173,9 @@ function Chip({
       {children}
     </button>
   );
-}
+});
 
-function OptionList({
+const OptionList = React.memo(function OptionList({
   options,
   selected,
   onSelect,
@@ -140,22 +209,25 @@ function OptionList({
       })}
     </div>
   );
-}
+});
 
 /** Dropdown que se abre con CLICK/TAP (no hover) y se cierra al tocar fuera o con Esc */
 function Popover({
   label,
   icon,
   valueLabel,
+  align = "left",
   children,
 }: {
   label: string;
   icon: string;
   valueLabel?: string;
+  align?: "left" | "right";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
@@ -166,7 +238,7 @@ function Popover({
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
+    document.addEventListener("touchstart", onDown, { passive: true });
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
@@ -192,9 +264,7 @@ function Popover({
         }}
       >
         <span className="material-icons-round text-[18px]">{icon}</span>
-        <span className="max-w-[160px] truncate">
-          {active ? valueLabel : label}
-        </span>
+        <span className="max-w-[160px] truncate">{active ? valueLabel : label}</span>
         <span
           className="material-icons-round text-[18px] transition-transform"
           style={{ transform: open ? "rotate(180deg)" : undefined }}
@@ -205,17 +275,19 @@ function Popover({
 
       {open && (
         <div
-          className="absolute left-0 top-full z-40 mt-2 max-h-80 min-w-[240px] max-w-[320px] overflow-y-auto rounded-2xl border p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150"
+          className={`absolute ${
+            align === "right" ? "right-0" : "left-0"
+          } top-full z-40 mt-2 max-h-80 min-w-[240px] max-w-[min(320px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none`}
           style={{ background: "var(--card)", borderColor: BORDER }}
         >
-          {children(() => setOpen(false))}
+          {children(close)}
         </div>
       )}
     </div>
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
+const SectionTitle = React.memo(function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <h3
       className="mb-3 text-xs font-semibold uppercase tracking-[0.18em]"
@@ -224,49 +296,43 @@ function SectionTitle({ children }: { children: ReactNode }) {
       {children}
     </h3>
   );
-}
+});
 
 /* ───────────────────────── Modal: Seleccione una colección ───────────────────────── */
 
-function ColeccionSelector({
+const ColeccionSelector = React.memo(function ColeccionSelector({
   bodegas,
-  loaded,
+  loading,
   selectedId,
   onSelect,
   onClose,
 }: {
   bodegas: Bodega[];
-  loaded: boolean;
+  loading: boolean;
   selectedId: string;
   onSelect: (b: Bodega) => void;
   onClose: () => void;
 }) {
-  // Bloquea el scroll de fondo y permite cerrar con Esc
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useModalBehavior(true, onClose);
+
+  // Lleva el foco al diálogo (accesibilidad / teclado)
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
+    closeRef.current?.focus();
+  }, []);
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-500"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 pt-20 sm:p-6 sm:pt-24 animate-in fade-in duration-500 motion-reduce:animate-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-colecciones"
     >
       {/* Fondo: difumina el catálogo y cierra al tocar fuera */}
-      <div
-        className="absolute inset-0 bg-black/25 backdrop-blur-md"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0 bg-black/25 backdrop-blur-md" onClick={onClose} />
 
-      <div className="relative w-full max-w-lg animate-in zoom-in-95 slide-in-from-bottom-6 duration-700">
+      <div className="relative w-full max-w-lg animate-in zoom-in-95 slide-in-from-bottom-6 duration-700 motion-reduce:animate-none">
         {/* Manchas de acuarela detrás de la tarjeta */}
         <div
           className="pointer-events-none absolute -left-10 -top-10 h-44 w-44 rounded-full opacity-70 blur-3xl"
@@ -283,10 +349,11 @@ function ColeccionSelector({
         >
           {/* Cerrar */}
           <button
+            ref={closeRef}
             type="button"
             aria-label="Cerrar y ver todo el catálogo"
             onClick={onClose}
-            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full transition-all hover:scale-105 hover:bg-[var(--color-cream-dark)]"
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full transition-all hover:scale-105 hover:bg-[var(--color-cream-dark)]"
             style={{ color: "var(--color-ink)" }}
           >
             <span className="material-icons-round text-[20px]">close</span>
@@ -313,8 +380,8 @@ function ColeccionSelector({
           </div>
 
           {/* Lista */}
-          {!loaded ? (
-            <div className="space-y-3">
+          {loading ? (
+            <div className="space-y-3" aria-busy="true">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div
                   key={i}
@@ -336,7 +403,7 @@ function ColeccionSelector({
               </p>
             </div>
           ) : (
-            <div className="max-h-[50vh] space-y-3 overflow-y-auto pr-1 [scrollbar-width:thin]">
+            <div className="max-h-[50dvh] space-y-3 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
               {bodegas.map((b, i) => {
                 const active = b.id === selectedId;
                 return (
@@ -345,12 +412,12 @@ function ColeccionSelector({
                     type="button"
                     onClick={() => onSelect(b)}
                     style={{
-                      animationDelay: `${150 + i * 90}ms`,
+                      animationDelay: `${150 + Math.min(i, 8) * 70}ms`,
                       background: active ? "var(--color-blush)" : "var(--card)",
                       borderColor: active ? "var(--color-blush)" : BORDER,
                       color: "var(--color-ink)",
                     }}
-                    className="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:bg-[var(--color-cream-dark)] active:scale-[0.98] animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500"
+                    className="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-300 hover:-translate-y-0.5 hover:bg-[var(--color-cream-dark)] hover:shadow-lg active:scale-[0.98] animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500 motion-reduce:animate-none"
                   >
                     <div
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold transition-colors"
@@ -404,7 +471,7 @@ function ColeccionSelector({
             <button
               type="button"
               onClick={onClose}
-              className="text-sm underline underline-offset-4 transition-opacity hover:opacity-70"
+              className="px-2 py-2 text-sm underline underline-offset-4 transition-opacity hover:opacity-70"
               style={{ color: "var(--color-ink-soft)" }}
             >
               Ver todo el catálogo
@@ -414,7 +481,7 @@ function ColeccionSelector({
       </div>
     </div>
   );
-}
+});
 
 /* ───────────────────────── Página ───────────────────────── */
 
@@ -446,52 +513,67 @@ function ProductosContent() {
   /* ---- Estado de datos ---- */
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [tiposFlores, setTiposFlores] = useState<string[]>([]);
   const [bodegas, setBodegas] = useState<Bodega[]>([]);
-  const [bodegasLoaded, setBodegasLoaded] = useState(false);
+  const [bodegasLoading, setBodegasLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [categorias, setCategorias] = useState<any[]>([]);
+  const [categoriasLoading, setCategoriasLoading] = useState(true);
   const [productsPerPage, setProductsPerPage] = useState(10);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // El selector se muestra de entrada si no viene una colección en la URL
-  const [selectorOpen, setSelectorOpen] = useState(!bodega);
+  const [selectorOpen, setSelectorOpen] = useState(false);
 
-  /* ---- Actualizar la URL ---- */
+  /* ---- Actualizar la URL (callback estable: lee searchParams desde un ref) ---- */
+  const spRef = useRef(searchParams);
+  spRef.current = searchParams;
+
   const updateParams = useCallback(
     (patch: Record<string, string | null | undefined>) => {
-      const params = new URLSearchParams(searchParams?.toString() || "");
+      const params = new URLSearchParams(spRef.current?.toString() || "");
       Object.entries(patch).forEach(([key, value]) => {
         [key, ...(ALIASES[key] || [])].forEach((k) => params.delete(k));
         if (value) params.set(key, value);
       });
       if (!("page" in patch)) params.delete("page"); // al cambiar filtros vuelve a la página 1
       const qs = params.toString();
-      router.replace(qs ? `/productos?${qs}` : "/productos", { scroll: false });
+      startTransition(() => {
+        router.replace(qs ? `/productos?${qs}` : "/productos", { scroll: false });
+      });
     },
-    [router, searchParams]
+    [router]
   );
-  const updateRef = useRef(updateParams);
-  updateRef.current = updateParams;
 
   /* ---- Selector de colecciones ---- */
-  // Se muestra siempre al entrar a /productos sin colección en la URL
-  const closeSelector = useCallback(() => {
-    setSelectorOpen(false);
-  }, []);
+  const closeSelector = useCallback(() => setSelectorOpen(false), []);
 
-  const chooseBodega = (b: Bodega) => {
-    updateParams({ coleccion: b.id });
-    setSelectorOpen(false);
-  };
+  const chooseBodega = useCallback(
+    (b: Bodega) => {
+      updateParams({ coleccion: b.id });
+      setSelectorOpen(false);
+    },
+    [updateParams]
+  );
 
-  // Si la colección de la URL no existe, volvemos a pedir que elija una
+  // Se abre UNA sola vez al entrar sin colección (o con una inválida).
+  // Usar un ref evita que se reabra al cerrarlo con "Ver todo el catálogo".
+  const selectorHandled = useRef(false);
   useEffect(() => {
-    if (!bodegasLoaded || !bodega || bodegas.length === 0) return;
+    if (bodegasLoading || selectorHandled.current) return;
+    selectorHandled.current = true;
+    if (bodegas.length === 0) return;
+    if (!bodega) setSelectorOpen(true);
+  }, [bodegasLoading, bodegas.length, bodega]);
+
+  // Si la colección de la URL no existe, la limpiamos y pedimos que elija una
+  useEffect(() => {
+    if (bodegasLoading || !bodega || bodegas.length === 0) return;
     if (!bodegas.some((b) => b.id === bodega)) {
-      updateRef.current({ coleccion: null });
+      updateParams({ coleccion: null });
       setSelectorOpen(true);
     }
-  }, [bodegasLoaded, bodega, bodegas]);
+  }, [bodegasLoading, bodega, bodegas, updateParams]);
 
   /* ---- Búsqueda con debounce (sincronizada con ?q=) ---- */
   const [searchInput, setSearchInput] = useState(q);
@@ -509,33 +591,55 @@ function ProductosContent() {
     if (v === pushedQ.current) return;
     const t = window.setTimeout(() => {
       pushedQ.current = v;
-      updateRef.current({ q: v || null });
+      updateParams({ q: v || null });
     }, 350);
     return () => window.clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, updateParams]);
+
+  const clearSearch = useCallback(() => {
+    setSearchInput("");
+    pushedQ.current = "";
+    updateParams({ q: null });
+  }, [updateParams]);
 
   /* ---- Precio (se aplica al salir del campo o con Enter) ---- */
   const [minInput, setMinInput] = useState(precioMin);
   const [maxInput, setMaxInput] = useState(precioMax);
-  useEffect(() => setMinInput(precioMin), [precioMin]);
-  useEffect(() => setMaxInput(precioMax), [precioMax]);
+  useEffect(() => {
+    setMinInput(precioMin);
+  }, [precioMin]);
+  useEffect(() => {
+    setMaxInput(precioMax);
+  }, [precioMax]);
 
-  const commitPrice = () => {
-    const mn = minInput.trim();
-    const mx = maxInput.trim();
+  const commitPrice = useCallback(() => {
+    let mn = minInput.trim();
+    let mx = maxInput.trim();
+    if (mn && mx && parseFloat(mn) > parseFloat(mx)) [mn, mx] = [mx, mn];
     if (mn === precioMin && mx === precioMax) return;
     updateParams({ min: mn || null, max: mx || null });
-  };
+  }, [minInput, maxInput, precioMin, precioMax, updateParams]);
 
   /* ---- Acciones de filtro ---- */
-  const selectCategoria = (id: string) =>
-    updateParams({ cat: id || null, sub: null, subsub: null });
-  const selectSub = (id: string) => updateParams({ sub: id || null, subsub: null });
-  const selectTipo = (v: string) => updateParams({ tipo: v || null });
-  const selectOrden = (v: string) =>
-    updateParams({ orden: v === DEFAULT_ORDEN ? null : v });
+  const selectCategoria = useCallback(
+    (id: string) => updateParams({ cat: id || null, sub: null, subsub: null }),
+    [updateParams]
+  );
+  const selectSub = useCallback(
+    (id: string) => updateParams({ sub: id || null, subsub: null }),
+    [updateParams]
+  );
+  const selectSubsub = useCallback(
+    (id: string) => updateParams({ subsub: id || null }),
+    [updateParams]
+  );
+  const selectTipo = useCallback((v: string) => updateParams({ tipo: v || null }), [updateParams]);
+  const selectOrden = useCallback(
+    (v: string) => updateParams({ orden: v === DEFAULT_ORDEN ? null : v }),
+    [updateParams]
+  );
 
-  const clearAll = () => {
+  const clearAll = useCallback(() => {
     setSearchInput("");
     pushedQ.current = "";
     updateParams({
@@ -548,36 +652,101 @@ function ProductosContent() {
       min: null,
       max: null,
     });
-  };
+  }, [updateParams]);
 
-  const goToPage = (n: number) => {
-    updateParams({ page: n > 1 ? String(n) : null });
-    gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const goToPage = useCallback(
+    (n: number) => {
+      updateParams({ page: n > 1 ? String(n) : null });
+      gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    [updateParams]
+  );
 
-  /* ---- Carga de datos ---- */
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  useModalBehavior(sheetOpen, closeSheet);
+
+  /* ---- Carga de datos: categorías, tipos y colecciones (en paralelo e independientes) ---- */
   useEffect(() => {
-    const categoriasRef = collection(db, "categorias");
-    const unsubscribe = onSnapshot(query(categoriasRef), (snapshot) => {
-      setCategorias(sortCategoriasByOrder(mapCategorySnapshot(snapshot.docs)));
-    });
-    return () => unsubscribe();
+    let cancelled = false;
+
+    // Categorías
+    const cachedCats = readCache<any[]>(K_CATS, TTL_META);
+    if (cachedCats) {
+      setCategorias(cachedCats);
+      setCategoriasLoading(false);
+    } else {
+      getDocs(query(collection(db, "categorias")))
+        .then((snapshot) => {
+          if (cancelled) return;
+          const list = sortCategoriasByOrder(mapCategorySnapshot(snapshot.docs));
+          setCategorias(list);
+          writeCache(K_CATS, list);
+        })
+        .catch((err) => console.error("Error cargando categorías:", err))
+        .finally(() => {
+          if (!cancelled) setCategoriasLoading(false);
+        });
+    }
+
+    // Tipos de flores
+    const cachedTipos = readCache<string[]>(K_TIPOS, TTL_META);
+    if (cachedTipos) {
+      setTiposFlores(cachedTipos);
+    } else {
+      obtenerTiposFlores()
+        .then((tipos) => {
+          if (cancelled) return;
+          const names = Array.from(
+            new Set(tipos.map((t: any) => t.nombre || t.id).filter(Boolean))
+          ) as string[];
+          setTiposFlores(names);
+          writeCache(K_TIPOS, names);
+        })
+        .catch((err) => console.error("Error cargando tipos:", err));
+    }
+
+    // Colecciones (bodegas)
+    const cachedBodegas = readCache<Bodega[]>(K_BODEGAS, TTL_META);
+    if (cachedBodegas) {
+      setBodegas(cachedBodegas);
+      setBodegasLoading(false);
+    } else {
+      obtenerBodegas()
+        .then((list) => {
+          if (cancelled) return;
+          setBodegas(list);
+          writeCache(K_BODEGAS, list);
+        })
+        .catch((err) => console.error("Error cargando colecciones:", err))
+        .finally(() => {
+          if (!cancelled) setBodegasLoading(false);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  /* ---- Carga de productos: muestra caché al instante y revalida en segundo plano ---- */
   useEffect(() => {
-    obtenerTiposFlores().then((tipos) => {
-      setTiposFlores(tipos.map((t) => t.nombre || t.id));
-    });
-    obtenerBodegas()
-      .then((bs) => setBodegas(bs))
-      .catch(() => setBodegas([]))
-      .finally(() => setBodegasLoaded(true));
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
+    let cancelled = false;
+    let timedOut = false;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+
+    const cached = readCache<Producto[]>(K_PRODS, TTL_PRODS);
+    if (cached) {
+      setProductos(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setLoadError(false);
+
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, FETCH_TIMEOUT);
 
     fetch("/api/catalog/products", { signal: controller.signal })
       .then(async (response) => {
@@ -585,136 +754,168 @@ function ProductosContent() {
         return (await response.json()) as { products?: Producto[] };
       })
       .then((payload) => {
+        if (cancelled) return;
         const all = Array.isArray(payload.products)
           ? payload.products.filter(productoTieneStockDisponible)
           : [];
         setProductos(all);
+        writeCache(K_PRODS, all);
       })
       .catch((error: unknown) => {
-        if ((error as { name?: string })?.name !== "AbortError") {
-          console.error("Error cargando productos:", error);
+        if (cancelled) return;
+        if ((error as { name?: string })?.name === "AbortError" && !timedOut) return;
+        console.error("Error cargando productos:", error);
+        if (!cached) {
           setProductos([]);
+          setLoadError(true);
         }
       })
       .finally(() => {
         window.clearTimeout(timeoutId);
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
-    setIsAuthenticated(Boolean(localStorage.getItem("token")));
+    try {
+      setIsAuthenticated(Boolean(localStorage.getItem("token")));
+    } catch {
+      setIsAuthenticated(false);
+    }
   }, []);
 
-  /* ---- Productos por página según pantalla ---- */
+  /* ---- Productos por página según pantalla (alineado con la grilla 2/3/4 cols) ---- */
   useEffect(() => {
-    const calc = () => {
+    let raf = 0;
+    const apply = () => {
       const w = window.innerWidth;
-      if (w < 640) return 10;
-      if (w >= 1024) return 16;
-      if (w >= 768) return 12;
-      return 8;
+      setProductsPerPage(w < 640 ? 10 : w < 768 ? 8 : w < 1024 ? 12 : 16);
     };
-    const onResize = () => setProductsPerPage(calc());
-    onResize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(apply);
+    };
+    apply();
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
 
-  /* ---- Bloquear scroll cuando el panel móvil está abierto ---- */
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [sheetOpen]);
+  /* ---- Índice de productos: se calcula una sola vez por carga de datos ---- */
+  const indexed: Indexed[] = useMemo(
+    () =>
+      productos.map((p: any) => ({
+        p,
+        nombre: norm(p.nombre),
+        desc: norm(p.descripcion),
+        price: finalPrice(p),
+        created: toMillis(p.createdAt),
+        tipos: Array.isArray(p.tiposFlores) ? p.tiposFlores.map((t: string) => norm(t)) : [],
+      })),
+    [productos]
+  );
+
+  // Categorías normalizadas (una vez por cambio de categorías, fuera del filtrado)
+  const categoriasNorm = useMemo(
+    () =>
+      categorias.map((cat: any) => ({
+        ...cat,
+        nombreNorm: norm(cat.nombre),
+        subcategoriasNorm: (cat.subcategorias || []).map((sub: any) => ({
+          ...sub,
+          nombreNorm: norm(sub.nombre),
+          subsubcategoriasNorm: (sub.subsubcategorias || []).map((subsub: any) => ({
+            ...subsub,
+            nombreNorm: norm(subsub.nombre),
+          })),
+        })),
+      })),
+    [categorias]
+  );
 
   /* ---- Filtrado y orden ---- */
   const productosFiltrados = useMemo(() => {
-    const texto = norm(q);
-    const min = precioMin ? parseFloat(precioMin) : null;
-    const max = precioMax ? parseFloat(precioMax) : null;
+    const tokens = norm(q).split(/\s+/).filter(Boolean);
+    let min = precioMin ? parseFloat(precioMin) : null;
+    let max = precioMax ? parseFloat(precioMax) : null;
+    if (min !== null && Number.isNaN(min)) min = null;
+    if (max !== null && Number.isNaN(max)) max = null;
+    if (min !== null && max !== null && min > max) [min, max] = [max, min];
     const tipoNorm = norm(tipoFlor);
+    const hasCategorias = categorias.length > 0;
 
-    return productos
-      .filter((p: any) => {
-        if (categoria && categorias.length > 0) {
-          if (!productMatchesCategoria(p, categoria, categorias)) return false;
-        } else if (categoria && !sameCategoryId(p.categoria, categoria)) {
+    const result = indexed.filter(({ p, nombre, desc, price, tipos }) => {
+      if (categoria) {
+        if (hasCategorias) {
+          if (!productMatchesCategoria(p, categoria, categoriasNorm)) return false;
+        } else if (!sameCategoryId(p.categoria, categoria)) {
           return false;
         }
+      }
 
-        if (subcategoria && categorias.length > 0) {
-          if (!productMatchesSubcategoria(p, categoria, subcategoria, categorias))
+      if (subcategoria) {
+        if (hasCategorias) {
+          if (!productMatchesSubcategoria(p, categoria, subcategoria, categoriasNorm))
             return false;
-        } else if (subcategoria && !sameCategoryId(p.subcategoria, subcategoria)) {
+        } else if (!sameCategoryId(p.subcategoria, subcategoria)) {
           return false;
         }
+      }
 
-        if (subsubcategoria && categorias.length > 0) {
+      if (subsubcategoria) {
+        if (hasCategorias) {
           if (
             !productMatchesSubsubcategoria(
               p,
               categoria,
               subcategoria,
               subsubcategoria,
-              categorias
+              categoriasNorm
             )
           )
             return false;
-        } else if (
-          subsubcategoria &&
-          !sameCategoryId(p.subsubcategoria, subsubcategoria)
-        ) {
+        } else if (!sameCategoryId(p.subsubcategoria, subsubcategoria)) {
           return false;
         }
+      }
 
-        if (
-          texto &&
-          !norm(p.nombre).includes(texto) &&
-          !norm(p.descripcion).includes(texto)
-        )
-          return false;
+      // Búsqueda: todas las palabras deben aparecer en nombre o descripción
+      if (tokens.length && !tokens.every((t) => nombre.includes(t) || desc.includes(t)))
+        return false;
 
-        const fp = finalPrice(p);
-        if (min !== null && !Number.isNaN(min) && fp < min) return false;
-        if (max !== null && !Number.isNaN(max) && fp > max) return false;
+      if (min !== null && price < min) return false;
+      if (max !== null && price > max) return false;
 
-        if (
-          tipoNorm &&
-          !(Array.isArray(p.tiposFlores) && p.tiposFlores.some((t: string) => norm(t) === tipoNorm))
-        )
-          return false;
+      if (tipoNorm && !tipos.includes(tipoNorm)) return false;
 
-        if (bodega) {
-          const enBodegas = Array.isArray(p.bodegas) && p.bodegas.includes(bodega);
-          if (!enBodegas && p.bodegaId !== bodega) return false;
-        }
+      if (bodega) {
+        const enBodegas = Array.isArray(p.bodegas) && p.bodegas.includes(bodega);
+        if (!enBodegas && p.bodegaId !== bodega) return false;
+      }
 
-        return true;
-      })
-      .sort((a: any, b: any) => {
-        if (orden === "price-low") return finalPrice(a) - finalPrice(b);
-        if (orden === "price-high") return finalPrice(b) - finalPrice(a);
-        if (a.createdAt && b.createdAt) return b.createdAt - a.createdAt;
-        return 0;
-      });
+      return true;
+    });
+
+    if (orden === "price-low") result.sort((a, b) => a.price - b.price);
+    else if (orden === "price-high") result.sort((a, b) => b.price - a.price);
+    else result.sort((a, b) => b.created - a.created);
+
+    return result.map((x) => x.p as Producto);
   }, [
-    productos,
+    indexed,
     categoria,
     subcategoria,
     subsubcategoria,
-    categorias,
+    categorias.length,
+    categoriasNorm,
     q,
     precioMin,
     precioMax,
@@ -725,127 +926,187 @@ function ProductosContent() {
 
   const totalPages = Math.max(1, Math.ceil(productosFiltrados.length / productsPerPage));
   const currentPage = Math.min(Math.max(1, pageFromUrl), totalPages);
-  const paginatedProducts = productosFiltrados.slice(
-    (currentPage - 1) * productsPerPage,
-    currentPage * productsPerPage
+  const paginatedProducts = useMemo(
+    () =>
+      productosFiltrados.slice(
+        (currentPage - 1) * productsPerPage,
+        currentPage * productsPerPage
+      ),
+    [productosFiltrados, currentPage, productsPerPage]
   );
 
   /* ---- Datos derivados para la UI ---- */
-  const selectedCat = categorias.find((c) => sameCategoryId(c.id, categoria));
-  const subOptions: any[] = selectedCat?.subcategorias || [];
-  const selectedSub = subOptions.find((s) => sameCategoryId(s.id, subcategoria));
-  const tipoLabel =
-    tiposFlores.find((t) => norm(t) === norm(tipoFlor)) || tipoFlor;
-  const selectedBodega = bodegas.find((b) => b.id === bodega);
+  const selectedCat = useMemo(
+    () => categorias.find((c) => sameCategoryId(c.id, categoria)),
+    [categorias, categoria]
+  );
+  const subOptions: any[] = useMemo(() => selectedCat?.subcategorias || [], [selectedCat]);
+  const selectedSub = useMemo(
+    () => subOptions.find((s) => sameCategoryId(s.id, subcategoria)),
+    [subOptions, subcategoria]
+  );
+  const subsubOptions: any[] = useMemo(() => selectedSub?.subsubcategorias || [], [selectedSub]);
+  const selectedSubsub = useMemo(
+    () => subsubOptions.find((s) => sameCategoryId(s.id, subsubcategoria)),
+    [subsubOptions, subsubcategoria]
+  );
+  const tipoLabel = useMemo(
+    () => tiposFlores.find((t) => norm(t) === norm(tipoFlor)) || tipoFlor,
+    [tiposFlores, tipoFlor]
+  );
+  const selectedBodega = useMemo(() => bodegas.find((b) => b.id === bodega), [bodegas, bodega]);
   const bodegaLabel = selectedBodega?.nombre || bodega;
 
-  const catOptions: Opt[] = [
-    { value: "", label: "Todas" },
-    ...categorias.map((c) => ({ value: c.id, label: c.nombre })),
-  ];
-  const subOpts: Opt[] = [
-    { value: "", label: "Todas" },
-    ...subOptions.map((s) => ({ value: s.id, label: s.nombre })),
-  ];
-  const tipoOpts: Opt[] = [
-    { value: "", label: "Todos" },
-    ...tiposFlores.map((t) => ({ value: t, label: t })),
-  ];
+  const catOptions: Opt[] = useMemo(
+    () => [{ value: "", label: "Todas" }, ...categorias.map((c) => ({ value: c.id, label: c.nombre }))],
+    [categorias]
+  );
 
-  const priceLabel =
-    precioMin && precioMax
-      ? `$${precioMin} – $${precioMax}`
-      : precioMin
-      ? `Desde $${precioMin}`
-      : precioMax
-      ? `Hasta $${precioMax}`
-      : "";
+  const subOpts: Opt[] = useMemo(
+    () => [{ value: "", label: "Todas" }, ...subOptions.map((s) => ({ value: s.id, label: s.nombre }))],
+    [subOptions]
+  );
 
-  const activeChips: { key: string; label: string; clear: () => void }[] = [];
-  if (bodega)
-    activeChips.push({
-      key: "coleccion",
-      label: bodegaLabel,
-      clear: () => updateParams({ coleccion: null }),
-    });
-  if (categoria)
-    activeChips.push({
-      key: "cat",
-      label: selectedCat?.nombre || categoria,
-      clear: () => selectCategoria(""),
-    });
-  if (subcategoria)
-    activeChips.push({
-      key: "sub",
-      label: selectedSub?.nombre || subcategoria,
-      clear: () => selectSub(""),
-    });
-  if (tipoFlor)
-    activeChips.push({ key: "tipo", label: tipoLabel, clear: () => selectTipo("") });
-  if (priceLabel)
-    activeChips.push({
-      key: "precio",
-      label: priceLabel,
-      clear: () => updateParams({ min: null, max: null }),
-    });
-  if (q)
-    activeChips.push({
-      key: "q",
-      label: `“${q}”`,
-      clear: () => {
-        setSearchInput("");
-        updateParams({ q: null });
-      },
-    });
+  const subsubOpts: Opt[] = useMemo(
+    () => [
+      { value: "", label: "Todas" },
+      ...subsubOptions.map((s) => ({ value: s.id, label: s.nombre })),
+    ],
+    [subsubOptions]
+  );
 
+  const tipoOpts: Opt[] = useMemo(
+    () => [{ value: "", label: "Todos" }, ...tiposFlores.map((t) => ({ value: t, label: t }))],
+    [tiposFlores]
+  );
+
+  const priceLabel = useMemo(
+    () =>
+      precioMin && precioMax
+        ? `$${precioMin} – $${precioMax}`
+        : precioMin
+        ? `Desde $${precioMin}`
+        : precioMax
+        ? `Hasta $${precioMax}`
+        : "",
+    [precioMin, precioMax]
+  );
+
+  const activeChips: { key: string; label: string; clear: () => void }[] = useMemo(() => {
+    const chips: { key: string; label: string; clear: () => void }[] = [];
+    if (bodega)
+      chips.push({
+        key: "coleccion",
+        label: bodegaLabel,
+        clear: () => updateParams({ coleccion: null }),
+      });
+    if (categoria)
+      chips.push({
+        key: "cat",
+        label: selectedCat?.nombre || categoria,
+        clear: () => selectCategoria(""),
+      });
+    if (subcategoria)
+      chips.push({
+        key: "sub",
+        label: selectedSub?.nombre || subcategoria,
+        clear: () => selectSub(""),
+      });
+    if (subsubcategoria)
+      chips.push({
+        key: "subsub",
+        label: selectedSubsub?.nombre || subsubcategoria,
+        clear: () => selectSubsub(""),
+      });
+    if (tipoFlor) chips.push({ key: "tipo", label: tipoLabel, clear: () => selectTipo("") });
+    if (priceLabel)
+      chips.push({
+        key: "precio",
+        label: priceLabel,
+        clear: () => updateParams({ min: null, max: null }),
+      });
+    if (q) chips.push({ key: "q", label: `“${q}”`, clear: clearSearch });
+    return chips;
+  }, [
+    bodega,
+    categoria,
+    subcategoria,
+    subsubcategoria,
+    tipoFlor,
+    priceLabel,
+    q,
+    bodegaLabel,
+    selectedCat,
+    selectedSub,
+    selectedSubsub,
+    tipoLabel,
+    updateParams,
+    selectCategoria,
+    selectSub,
+    selectSubsub,
+    selectTipo,
+    clearSearch,
+  ]);
+
+  const ordenLabel = useMemo(
+    () => ORDEN_OPTIONS.find((o) => o.value === orden)?.label || "",
+    [orden]
+  );
   const activeCount = activeChips.length;
-  const ordenLabel = ORDEN_OPTIONS.find((o) => o.value === orden)?.label || "";
+  const countLabel = `${productosFiltrados.length} ${
+    productosFiltrados.length === 1 ? "producto" : "productos"
+  }`;
 
   /* ---- Campos de precio (reutilizados en desktop y móvil) ---- */
-  const priceFields = (
-    <div className="flex items-center gap-2">
-      {[
-        { v: minInput, set: setMinInput, ph: "Mín." },
-        { v: maxInput, set: setMaxInput, ph: "Máx." },
-      ].map((f, i) => (
-        <div key={i} className="relative flex-1">
-          <span
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm"
-            style={{ color: "var(--color-ink-soft)" }}
-          >
-            $
-          </span>
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder={f.ph}
-            value={f.v}
-            onChange={(e) => f.set(e.target.value.replace(/[^\d.]/g, ""))}
-            onBlur={commitPrice}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            className="w-full rounded-xl border py-2.5 pl-7 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-            style={{
-              background: "var(--card)",
-              borderColor: BORDER,
-              color: "var(--color-ink)",
-            }}
-          />
-        </div>
-      ))}
-    </div>
+  const priceFields = useMemo(
+    () => (
+      <div className="flex items-center gap-2">
+        {[
+          { v: minInput, set: setMinInput, ph: "Mín." },
+          { v: maxInput, set: setMaxInput, ph: "Máx." },
+        ].map((f, i) => (
+          <div key={i} className="relative flex-1">
+            <span
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm"
+              style={{ color: "var(--color-ink-soft)" }}
+            >
+              $
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="done"
+              placeholder={f.ph}
+              aria-label={f.ph === "Mín." ? "Precio mínimo" : "Precio máximo"}
+              value={f.v}
+              onChange={(e) => f.set(e.target.value.replace(/[^\d.]/g, ""))}
+              onBlur={commitPrice}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              className="w-full rounded-xl border py-2.5 pl-7 pr-3 text-base focus:outline-none focus:ring-2 focus:ring-black/10 sm:text-sm"
+              style={{
+                background: "var(--card)",
+                borderColor: BORDER,
+                color: "var(--color-ink)",
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    ),
+    [minInput, maxInput, commitPrice]
   );
 
   /* ───────────────────────── Render ───────────────────────── */
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="flex min-h-[100dvh] flex-col"
       style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
     >
       {/* Modal de colecciones: aparece de entrada sobre el catálogo difuminado */}
       {selectorOpen && (
         <ColeccionSelector
           bodegas={bodegas}
-          loaded={bodegasLoaded}
+          loading={bodegasLoading}
           selectedId={bodega}
           onSelect={chooseBodega}
           onClose={closeSelector}
@@ -857,7 +1118,7 @@ function ProductosContent() {
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12"
       >
         {/* ───── Colección activa (acceso directo al selector) ───── */}
-        {bodegasLoaded && bodegas.length > 0 && (
+        {!bodegasLoading && bodegas.length > 0 && (
           <button
             type="button"
             onClick={() => setSelectorOpen(true)}
@@ -916,11 +1177,14 @@ function ProductosContent() {
                 search
               </span>
               <input
-                type="text"
+                type="search"
+                enterKeyHint="search"
+                autoComplete="off"
                 placeholder="Buscar productos..."
+                aria-label="Buscar productos"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="w-full rounded-xl border py-2.5 pl-10 pr-10 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-black/10"
+                className="w-full rounded-xl border py-2.5 pl-10 pr-10 text-base transition-all focus:outline-none focus:ring-2 focus:ring-black/10 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
                 style={{
                   background: "var(--card)",
                   borderColor: BORDER,
@@ -931,11 +1195,8 @@ function ProductosContent() {
                 <button
                   type="button"
                   aria-label="Borrar búsqueda"
-                  onClick={() => {
-                    setSearchInput("");
-                    updateParams({ q: null });
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 hover:opacity-70"
+                  onClick={clearSearch}
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center hover:opacity-70"
                   style={{ color: "var(--color-ink-soft)" }}
                 >
                   <span className="material-icons-round text-[18px]">close</span>
@@ -966,23 +1227,35 @@ function ProductosContent() {
               )}
             </button>
 
-            {/* Desktop: dropdowns por click */}
+            {/* Desktop/tablet: dropdowns por click */}
             <div className="hidden flex-wrap items-center gap-3 md:flex">
               <Popover
                 label="Categorías"
                 icon="category"
                 valueLabel={categoria ? selectedCat?.nombre || categoria : undefined}
               >
-                {(close) => (
-                  <OptionList
-                    options={catOptions}
-                    selected={categoria}
-                    onSelect={(v) => {
-                      selectCategoria(v);
-                      close();
-                    }}
-                  />
-                )}
+                {(close) =>
+                  categoriasLoading ? (
+                    <div className="space-y-1 p-2">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="h-8 animate-pulse rounded-lg"
+                          style={{ background: "var(--color-cream-dark)" }}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <OptionList
+                      options={catOptions}
+                      selected={categoria}
+                      onSelect={(v) => {
+                        selectCategoria(v);
+                        close();
+                      }}
+                    />
+                  )
+                }
               </Popover>
 
               {subOptions.length > 0 && (
@@ -997,6 +1270,27 @@ function ProductosContent() {
                       selected={subcategoria}
                       onSelect={(v) => {
                         selectSub(v);
+                        close();
+                      }}
+                    />
+                  )}
+                </Popover>
+              )}
+
+              {subsubOptions.length > 0 && (
+                <Popover
+                  label="Línea"
+                  icon="subdirectory_arrow_right"
+                  valueLabel={
+                    subsubcategoria ? selectedSubsub?.nombre || subsubcategoria : undefined
+                  }
+                >
+                  {(close) => (
+                    <OptionList
+                      options={subsubOpts}
+                      selected={subsubcategoria}
+                      onSelect={(v) => {
+                        selectSubsub(v);
                         close();
                       }}
                     />
@@ -1023,7 +1317,12 @@ function ProductosContent() {
                 </Popover>
               )}
 
-              <Popover label="Precio" icon="attach_money" valueLabel={priceLabel || undefined}>
+              <Popover
+                label="Precio"
+                icon="attach_money"
+                valueLabel={priceLabel || undefined}
+                align="right"
+              >
                 {(close) => (
                   <div className="p-1">
                     {priceFields}
@@ -1059,7 +1358,7 @@ function ProductosContent() {
                 )}
               </Popover>
 
-              <Popover label="Ordenar" icon="swap_vert" valueLabel={ordenLabel}>
+              <Popover label="Ordenar" icon="swap_vert" valueLabel={ordenLabel} align="right">
                 {(close) => (
                   <OptionList
                     options={ORDEN_OPTIONS}
@@ -1074,22 +1373,34 @@ function ProductosContent() {
             </div>
           </div>
 
-          {/* Móvil: carrusel rápido de categorías (sin hover, solo tap) */}
-          {categorias.length > 0 && (
+          {/* Móvil: carrusel rápido de categorías (solo tap) */}
+          {categoriasLoading ? (
             <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
-              <Chip active={!categoria} onClick={() => selectCategoria("")}>
-                Todas
-              </Chip>
-              {categorias.map((c) => (
-                <Chip
-                  key={c.id}
-                  active={sameCategoryId(c.id, categoria)}
-                  onClick={() => selectCategoria(c.id)}
-                >
-                  {c.nombre}
-                </Chip>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-10 w-20 shrink-0 animate-pulse rounded-full"
+                  style={{ background: "var(--color-cream-dark)" }}
+                />
               ))}
             </div>
+          ) : (
+            categorias.length > 0 && (
+              <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
+                <Chip active={!categoria} onClick={() => selectCategoria("")}>
+                  Todas
+                </Chip>
+                {categorias.map((c) => (
+                  <Chip
+                    key={c.id}
+                    active={sameCategoryId(c.id, categoria)}
+                    onClick={() => selectCategoria(c.id)}
+                  >
+                    {c.nombre}
+                  </Chip>
+                ))}
+              </div>
+            )
           )}
         </div>
 
@@ -1125,13 +1436,13 @@ function ProductosContent() {
                 Limpiar todo
               </button>
             )}
-            {!loading && (
+            {!loading && !loadError && (
               <span
                 className="ml-auto text-sm"
                 style={{ color: "var(--color-ink-soft)" }}
+                aria-live="polite"
               >
-                {productosFiltrados.length}{" "}
-                {productosFiltrados.length === 1 ? "producto" : "productos"}
+                {countLabel}
               </span>
             )}
           </div>
@@ -1139,7 +1450,7 @@ function ProductosContent() {
 
         {/* ───── Resultados ───── */}
         {loading ? (
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className={GRID_CLS} aria-busy="true">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={i}
@@ -1160,6 +1471,39 @@ function ProductosContent() {
                 </div>
               </div>
             ))}
+          </div>
+        ) : loadError && productos.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+            <div
+              className="flex h-16 w-16 items-center justify-center rounded-2xl"
+              style={{ background: "var(--color-blush)" }}
+            >
+              <span
+                className="material-icons-round text-3xl"
+                style={{ color: "var(--color-ink)" }}
+              >
+                wifi_off
+              </span>
+            </div>
+            <div>
+              <p className="font-semibold" style={{ color: "var(--color-ink)" }}>
+                No pudimos cargar el catálogo
+              </p>
+              <p
+                className="mx-auto mt-1 max-w-xs text-sm"
+                style={{ color: "var(--color-ink-soft)" }}
+              >
+                Revisa tu conexión e inténtalo de nuevo.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="rounded-full px-5 py-2.5 text-sm font-semibold transition-all hover:shadow-md active:scale-95"
+              style={{ background: "var(--color-blush)", color: "var(--color-ink)" }}
+            >
+              Reintentar
+            </button>
           </div>
         ) : productosFiltrados.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
@@ -1199,7 +1543,7 @@ function ProductosContent() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 animate-in fade-in duration-700">
+            <div className={`${GRID_CLS} animate-in fade-in duration-500 motion-reduce:animate-none`}>
               {paginatedProducts.map((p: any, index: number) => (
                 <ProductoCard
                   key={p.id}
@@ -1248,6 +1592,7 @@ function ProductosContent() {
                       key={n}
                       type="button"
                       aria-current={currentPage === n ? "page" : undefined}
+                      aria-label={`Página ${n}`}
                       className="h-10 min-w-10 rounded-lg border px-3 text-sm font-medium transition-all"
                       style={{
                         background: currentPage === n ? "var(--color-blush)" : "var(--card)",
@@ -1286,18 +1631,18 @@ function ProductosContent() {
       {/* ───── Panel de filtros para móvil (bottom sheet) ───── */}
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-[90] flex items-end md:hidden"
+          className="fixed inset-0 z-[10000] flex items-end md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Filtros"
         >
           <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200"
-            onClick={() => setSheetOpen(false)}
+            className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200 motion-reduce:animate-none"
+            onClick={closeSheet}
           />
 
           <div
-            className="relative flex max-h-[88vh] w-full flex-col rounded-t-3xl animate-in slide-in-from-bottom duration-300"
+            className="relative flex max-h-[88dvh] w-full flex-col rounded-t-3xl animate-in slide-in-from-bottom duration-300 motion-reduce:animate-none"
             style={{ background: "var(--color-cream)" }}
           >
             {/* Manija + título */}
@@ -1316,8 +1661,8 @@ function ProductosContent() {
                 <button
                   type="button"
                   aria-label="Cerrar filtros"
-                  onClick={() => setSheetOpen(false)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
+                  onClick={closeSheet}
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
                   style={{ background: "var(--card)", color: "var(--color-ink)" }}
                 >
                   <span className="material-icons-round text-[20px]">close</span>
@@ -1326,20 +1671,32 @@ function ProductosContent() {
             </div>
 
             {/* Contenido desplazable */}
-            <div className="flex-1 space-y-7 overflow-y-auto px-5 pb-6">
+            <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 pb-6">
               <section>
                 <SectionTitle>Categorías</SectionTitle>
-                <div className="flex flex-wrap gap-2">
-                  {catOptions.map((o) => (
-                    <Chip
-                      key={o.value || "__all"}
-                      active={o.value === categoria}
-                      onClick={() => selectCategoria(o.value)}
-                    >
-                      {o.label}
-                    </Chip>
-                  ))}
-                </div>
+                {categoriasLoading ? (
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className="h-10 w-20 animate-pulse rounded-full"
+                        style={{ background: "var(--color-cream-dark)" }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {catOptions.map((o) => (
+                      <Chip
+                        key={o.value || "__all"}
+                        active={o.value === categoria}
+                        onClick={() => selectCategoria(o.value)}
+                      >
+                        {o.label}
+                      </Chip>
+                    ))}
+                  </div>
+                )}
               </section>
 
               {subOptions.length > 0 && (
@@ -1351,6 +1708,23 @@ function ProductosContent() {
                         key={o.value || "__all"}
                         active={o.value === subcategoria}
                         onClick={() => selectSub(o.value)}
+                      >
+                        {o.label}
+                      </Chip>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {subsubOptions.length > 0 && (
+                <section>
+                  <SectionTitle>Línea</SectionTitle>
+                  <div className="flex flex-wrap gap-2">
+                    {subsubOpts.map((o) => (
+                      <Chip
+                        key={o.value || "__all"}
+                        active={o.value === subsubcategoria}
+                        onClick={() => selectSubsub(o.value)}
                       >
                         {o.label}
                       </Chip>
@@ -1403,7 +1777,7 @@ function ProductosContent() {
               style={{
                 borderColor: BORDER,
                 background: "var(--color-cream)",
-                paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
+                paddingBottom: "calc(max(1rem, env(safe-area-inset-bottom)) + 50px)", // +50px para compensar el BottomBar
               }}
             >
               {activeCount > 0 && (
@@ -1420,13 +1794,12 @@ function ProductosContent() {
                 type="button"
                 onClick={() => {
                   commitPrice();
-                  setSheetOpen(false);
+                  closeSheet();
                 }}
                 className="flex-1 rounded-xl py-3 text-sm font-semibold transition-all active:scale-[0.98]"
                 style={{ background: "var(--color-blush)", color: "var(--color-ink)" }}
               >
-                Ver {productosFiltrados.length}{" "}
-                {productosFiltrados.length === 1 ? "producto" : "productos"}
+                Ver {countLabel}
               </button>
             </div>
           </div>

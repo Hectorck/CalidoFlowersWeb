@@ -6,6 +6,7 @@ export interface StockVariant {
   attributes?: Record<string, string>;
   label?: string;
   variantKey?: string;
+  imagenIndice?: number; // Índice de la imagen en el array de imágenes del producto
 }
 
 export interface Producto {

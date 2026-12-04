@@ -218,6 +218,7 @@ export default function Hero360Section({
               className="flex flex-col sm:flex-row gap-4 pt-2"
               style={{
                 animation: "slideInUp 0.8s ease-out 0.2s backwards",
+                marginTop: isMobile ? 0 : "-12px",
               }}
             >
               {/* Botón Primario - ENSAMBLES */}

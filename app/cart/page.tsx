@@ -98,6 +98,26 @@ export default function CartPage() {
     return "";
   };
 
+  // Función para obtener la imagen correcta de un producto del carrito según las reglas
+  const getProductImage = (p: any): string => {
+    // Regla 1: Si el producto NO tiene variación normal (variationAttributeIds vacío o undefined),
+    // usar la primera imagen del producto
+    const hasNormalVariation = Array.isArray(p.variationAttributeIds) && p.variationAttributeIds.length > 0;
+
+    if (!hasNormalVariation) {
+      return p.imagenes?.[0] || "";
+    }
+
+    // Regla 2: Si el producto TIENE variación normal
+    // Verificar si tiene índice de imagen de variación guardada (imagenIndiceVariacion)
+    if (p.imagenIndiceVariacion !== undefined && p.imagenIndiceVariacion !== null && p.imagenes?.[p.imagenIndiceVariacion]) {
+      return p.imagenes[p.imagenIndiceVariacion];
+    }
+
+    // Si no tiene índice de imagen de variación, usar la primera imagen del producto
+    return p.imagenes?.[0] || "";
+  };
+
   const generateWhatsAppMessage = async (): Promise<string> => {
     const bodegas = await obtenerBodegas();
     const bodegasMap = new Map(bodegas.map((b) => [b.id, b.tiempoEntrega]));
@@ -107,7 +127,8 @@ export default function CartPage() {
         const tiempoEntrega = bodegasMap.get(p.bodegaId || "technothings") || 72;
         const cantidad = p.cantidad || 1;
         const variationText = getVariationText(p);
-        return `• ${cantidad}x ${p.nombre}${variationText} (Entrega Aproximada en: ${tiempoEntrega}h)`;
+        const productImage = getProductImage(p);
+        return `• ${cantidad}x ${p.nombre}${variationText} (Entrega Aproximada en: ${tiempoEntrega}h)\n  Imagen: ${productImage}`;
       })
       .join("\n");
 
@@ -139,7 +160,7 @@ export default function CartPage() {
 
     const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_PHONE || "0979025033";
     const message = await generateWhatsAppMessage();
-    window.open(`https://wa.me/${whatsappNumber}?text=${message}`, "_blank");
+    window.location.href = `https://wa.me/${whatsappNumber}?text=${message}`;
   };
 
   const handleCantidad = (id: string, cantidad: number) => {
@@ -216,6 +237,7 @@ export default function CartPage() {
                   const { hasDiscount, fakeOldPrice, finalPrice, discount } = calcularPrecioData(p);
                   const lineTotal = finalPrice * (p.cantidad || 1);
                   const availableStock = resolveAvailableStock(p);
+                  const displayImage = getProductImage(p);
 
                   return (
                     <div
@@ -224,7 +246,7 @@ export default function CartPage() {
                     >
                       <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-xl overflow-hidden bg-[var(--muted)] border border-[var(--border)] flex items-center justify-center">
                         <img
-                          src={p.imagenes?.[0] || "/no-image.png"}
+                          src={displayImage || "/no-image.png"}
                           alt={p.nombre}
                           className="w-full h-full object-contain"
                         />

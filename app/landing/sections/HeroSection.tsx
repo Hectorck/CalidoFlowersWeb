@@ -330,6 +330,14 @@ export default function HeroSection({
   const subtitleStyle: React.CSSProperties = resolveFieldStyle("subtitle");
   const buttonTextStyle: React.CSSProperties = resolveFieldStyle("buttonText");
 
+  // En desktop, subir el botón ~12px (marginTop negativo funciona
+  // tanto si el botón está posicionado con top como si no)
+  if (isDesktop) {
+    const existing = buttonTextStyle.marginTop;
+    const base = typeof existing === "number" ? existing : parseFloat(String(existing ?? "0")) || 0;
+    buttonTextStyle.marginTop = base - 12;
+  }
+
   // Aplicar tamaños de fuente móvil si están definidos (priorizar item > props)
   const getMobileFontSizeFor = (fieldName: string): string | undefined => {
     // Priorizar valor por item (current)
@@ -384,7 +392,7 @@ export default function HeroSection({
         ? "6 / 5"
         : screenType === "tablet"
         ? "11 / 9"
-        : "2400 / 1300",
+        : "2400 / 1100",
     overflow: "hidden",
   };
 
@@ -546,7 +554,7 @@ export default function HeroSection({
             </div>
 
             {current.buttonText && (
-              <div className="w-full flex justify-center sm:py-3 pb-5">
+              <div className="w-full flex justify-center sm:py-3 pb-5 sm:mb-8">
                 <a
                   href={current.buttonLink || "/products-by-category"}
                   className="inline-flex items-centersm:gap-2 bg-white/95 hover:bg-white text-black font-bold text-[9px] sm:text-2xl px-3 py-1.5 sm:px-4 sm:py-3 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95"

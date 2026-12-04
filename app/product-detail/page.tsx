@@ -22,6 +22,7 @@ export default function ProductDetailPage({ params }) {
   const [relacionados, setRelacionados] = useState([]);
   const [producto, setProducto] = useState(null);
   const [imgIdx, setImgIdx] = useState(0);
+  const [mainImage, setMainImage] = useState<string | null>(null); // Imagen principal (puede ser de variación)
   const [cantidad, setCantidad] = useState(1);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"caracteristicas" | null>("caracteristicas");
@@ -41,6 +42,35 @@ export default function ProductDetailPage({ params }) {
   const { showToast } = useToast();
 
   const searchParams = useSearchParams();
+
+  // Actualizar imagen principal cuando cambia la variación seleccionada
+  useEffect(() => {
+    if (!producto?.stockVariants) {
+      setMainImage(null);
+      return;
+    }
+
+    const variationAttributeIds = producto?.variationAttributeIds || [];
+    const hasStockAttrs = variationAttributeIds.length > 0;
+
+    if (!hasStockAttrs) {
+      setMainImage(null);
+      return;
+    }
+
+    const matchingVariant = producto.stockVariants.find((variant: any) => {
+      if (!variant.attributes) return false;
+      return variationAttributeIds.every(
+        (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+      );
+    });
+
+    if (matchingVariant?.imagenIndice !== undefined && matchingVariant.imagenIndice !== null && producto.imagenes?.[matchingVariant.imagenIndice]) {
+      setMainImage(producto.imagenes[matchingVariant.imagenIndice]);
+    } else {
+      setMainImage(null);
+    }
+  }, [selectedVariations, producto?.stockVariants, producto?.variationAttributeIds, producto?.imagenes]);
 
   // Cargar atributos disponibles
   useEffect(() => {
@@ -247,6 +277,24 @@ export default function ProductDetailPage({ params }) {
     precio: totalPrice,
   });
 
+  // Función para encontrar la imagen de la variante seleccionada
+  const getVariationImage = (): string | undefined => {
+    if (!hasStockAttrs || !producto?.stockVariants) return undefined;
+
+    const matchingVariant = producto.stockVariants.find((variant: any) => {
+      if (!variant.attributes) return false;
+      return variationAttributeIds.every(
+        (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+      );
+    });
+
+    if (matchingVariant?.imagenIndice !== undefined && matchingVariant.imagenIndice !== null && producto.imagenes?.[matchingVariant.imagenIndice]) {
+      return producto.imagenes[matchingVariant.imagenIndice];
+    }
+
+    return undefined;
+  };
+
   const handleAddCart = () => {
     // Validar variaciones si el producto las tiene
     if (hasAnyVariations && allVariationIds.length > 0) {
@@ -273,6 +321,13 @@ export default function ProductDetailPage({ params }) {
       removeCarrito(currentCartKey);
       showToast("Eliminado del carrito", "info");
     } else if (currentCartKey) {
+      const matchingVariant = hasStockAttrs && producto?.stockVariants?.find((variant: any) => {
+        if (!variant.attributes) return false;
+        return variationAttributeIds.every(
+          (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+        );
+      });
+
       const cartItem = {
         ...producto,
         cantidad,
@@ -282,6 +337,7 @@ export default function ProductDetailPage({ params }) {
         stock: maxCantidad,
         ...(hasAnyVariations && { selectedVariations, variationAttributeIds, fixedVariationAttributeIds: hasFixedAttrs ? fixedAttributeIds : undefined }),
         ...(producto as any)?.personalizado && { personalizacionValues },
+        ...(matchingVariant?.imagenIndice !== undefined && { imagenIndiceVariacion: matchingVariant.imagenIndice }),
         cartKey: currentCartKey,
       };
       addCarrito(cartItem);
@@ -371,11 +427,11 @@ export default function ProductDetailPage({ params }) {
                 </span>
               )}
               <img
-                src={producto.imagenes[imgIdx]}
+                src={mainImage || producto.imagenes[imgIdx]}
                 alt={producto.nombre}
                 className="w-full h-full object-contain p-5"
               />
-              {producto.imagenes.length > 1 && imgIdx > 0 && (
+              {!mainImage && producto.imagenes.length > 1 && imgIdx > 0 && (
                 <button
                   onClick={() => setImgIdx(imgIdx - 1)}
                   className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
@@ -383,7 +439,7 @@ export default function ProductDetailPage({ params }) {
                   <span className="material-icons-round text-slate-600 dark:text-white/70 text-lg">chevron_left</span>
                 </button>
               )}
-              {producto.imagenes.length > 1 && imgIdx < producto.imagenes.length - 1 && (
+              {!mainImage && producto.imagenes.length > 1 && imgIdx < producto.imagenes.length - 1 && (
                 <button
                   onClick={() => setImgIdx(imgIdx + 1)}
                   className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
@@ -394,14 +450,25 @@ export default function ProductDetailPage({ params }) {
             </div>
 
             {/* Miniaturas */}
-            {producto.imagenes.length > 1 && (
+            {(producto.imagenes.length > 1 || mainImage) && (
               <div className="flex gap-2 overflow-x-auto pb-0.5">
+                {mainImage && (
+                  <button
+                    onClick={() => {}}
+                    className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] border-slate-400 dark:border-white/30 scale-105`}
+                  >
+                    <img src={mainImage} alt="Variación" className="w-full h-full object-contain p-1.5" />
+                  </button>
+                )}
                 {producto.imagenes.map((img, idx) => (
                   <button
                     key={idx}
-                    onClick={() => setImgIdx(idx)}
+                    onClick={() => {
+                      setImgIdx(idx);
+                      setMainImage(null);
+                    }}
                     className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] ${
-                      imgIdx === idx
+                      !mainImage && imgIdx === idx
                         ? "border-slate-400 dark:border-white/30 scale-105"
                         : "border-transparent opacity-50 hover:opacity-80"
                     }`}

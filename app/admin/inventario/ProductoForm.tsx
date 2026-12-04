@@ -640,6 +640,10 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     setStockVariants((current) => current.map((variant, variantIndex) => (variantIndex === index ? { ...variant, cantidad: Math.max(0, cantidad) } : variant)));
   }
 
+  function updateVariantImagenIndice(index: number, imagenIndice: number | undefined) {
+    setStockVariants((current) => current.map((variant, variantIndex) => (variantIndex === index ? { ...variant, imagenIndice } : variant)));
+  }
+
 
 
   function removeVariant(index: number) {
@@ -1254,14 +1258,15 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
               {stockVariants.length > 0 && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <div className="border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Variaciones generadas</div>
-                  <div className="grid items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid-cols-[minmax(0,1.8fr)_90px_52px]">
+                  <div className="grid items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 md:grid-cols-[minmax(0,1.8fr)_90px_100px_52px]">
                     <div>Variación</div>
                     <div>Stock</div>
+                    <div>Imagen</div>
                     <div className="md:justify-self-end">Acción</div>
                   </div>
                   <div className="divide-y divide-slate-200">
                     {stockVariants.map((variant, idx) => (
-                      <div key={`${variant.label || idx}-${idx}`} className="grid items-center gap-2 px-3 py-2 md:grid-cols-[minmax(0,1.8fr)_90px_52px]">
+                      <div key={`${variant.label || idx}-${idx}`} className="grid items-center gap-2 px-3 py-2 md:grid-cols-[minmax(0,1.8fr)_90px_100px_52px]">
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium leading-none text-slate-900">
                             {variant.label
@@ -1303,6 +1308,43 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                             onChange={(e) => updateVariantCantidad(idx, Number(e.target.value))}
                           />
                         </label>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={variant.imagenIndice ?? ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              updateVariantImagenIndice(idx, val === "" ? undefined : Number(val));
+                            }}
+                            className="h-8 w-full rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs"
+                          >
+                            <option value="">Sin imagen</option>
+                            {imagenes.map((img, imgIdx) => {
+                              const isFile = img instanceof File;
+                              const imgUrl = isFile ? getPreviewUrl(img) : (typeof img === "string" && img.startsWith("http") ? img : "");
+                              return (
+                                <option key={imgIdx} value={imgIdx}>
+                                  Imagen #{imgIdx + 1}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          {variant.imagenIndice !== undefined && variant.imagenIndice !== null && (
+                            <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
+                              <img
+                                src={(() => {
+                                  const img = imagenes[variant.imagenIndice];
+                                  if (!img) return "";
+                                  if (img instanceof File) return getPreviewUrl(img);
+                                  if (typeof img === "string" && img.startsWith("http")) return img;
+                                  return "";
+                                })()}
+                                alt={`Imagen ${variant.imagenIndice + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+                        </div>
 
                         <button
                           type="button"
@@ -1492,6 +1534,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       }));
       // Filtrar nulos/blobs
       const imagenesFinal = imagenesProcesadas.filter((x): x is string => Boolean(x));
+
       // Generar SKU automático para nuevas creaciones (no sobrescribir en edición)
       let finalSku = sku?.trim();
       if (!isEdit && !finalSku) {
