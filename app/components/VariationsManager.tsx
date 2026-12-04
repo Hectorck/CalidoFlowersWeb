@@ -45,6 +45,10 @@ export default function VariationsManager({
         }
 
         const attrs = variant.attributes || {};
+        const normalizedAttrs: Record<string, string> = {};
+        Object.entries(attrs).forEach(([k, v]: [string, any]) => {
+          normalizedAttrs[k] = typeof v === "object" && v !== null ? String(v.nombre ?? "") : String(v ?? "");
+        });
         const isCompatibleWithOtherSelections = variationAttributeIds.every((attrId) => {
           if (attrId === targetAttrId) {
             return true;
@@ -54,11 +58,11 @@ export default function VariationsManager({
             return true;
           }
 
-          return attrs[attrId] === selectedVariations[attrId];
+          return normalizedAttrs[attrId] === selectedVariations[attrId];
         });
 
-        if (isCompatibleWithOtherSelections && attrs[targetAttrId]) {
-          valuesSet.add(attrs[targetAttrId]);
+        if (isCompatibleWithOtherSelections && normalizedAttrs[targetAttrId]) {
+          valuesSet.add(normalizedAttrs[targetAttrId]);
         }
       });
 
@@ -92,9 +96,11 @@ export default function VariationsManager({
     // Encontrar la variante que coincida
     const matchingVariants = stockVariants.filter((variant) => {
       const attrs = variant.attributes || {};
-      return variationAttributeIds.every(
-        (attrId) => attrs[attrId] === selectedVariations[attrId]
-      );
+      return variationAttributeIds.every((attrId) => {
+        const v: any = attrs[attrId];
+        const valor = typeof v === "object" && v !== null ? String(v.nombre ?? "") : String(v ?? "");
+        return valor === selectedVariations[attrId];
+      });
     });
 
     return matchingVariants.reduce((sum, variant) => sum + (variant.cantidad || 0), 0);

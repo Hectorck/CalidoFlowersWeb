@@ -47,7 +47,11 @@ export default function VariationsAdminPanel() {
     const val = (newValuesMap[attrId] || "").trim();
     if (!val) return alert('Ingresa un valor');
     const attr = atributos.find(a => a.id === attrId);
-    if (attr && Array.isArray(attr.valores) && attr.valores.some((v: string) => v.toLowerCase() === val.toLowerCase())) {
+    const valorExists = (attr?.valores || []).some((v: any) => {
+      const nombre = typeof v === "string" ? v : v?.nombre || "";
+      return nombre.toLowerCase() === val.toLowerCase();
+    });
+    if (valorExists) {
       return alert('Ese valor ya existe');
     }
     try {
@@ -122,7 +126,11 @@ export default function VariationsAdminPanel() {
     const nuevo = (editingValue[attrId] || "").trim();
     if (!nuevo) return alert('Valor vacío');
     const attr = atributos.find(a => a.id === attrId);
-    if (attr && Array.isArray(attr.valores) && attr.valores.some((v: string) => v.toLowerCase() === nuevo.toLowerCase() && v !== oldVal)) {
+    const valorExists = (attr?.valores || []).some((v: any) => {
+      const nombre = typeof v === "string" ? v : v?.nombre || "";
+      return nombre.toLowerCase() === nuevo.toLowerCase() && nombre !== oldVal;
+    });
+    if (valorExists) {
       return alert('Ya existe ese valor');
     }
     try {
@@ -158,23 +166,27 @@ export default function VariationsAdminPanel() {
                 <div className="font-semibold">{attr.nombre}</div>
                 <div className="mt-2 text-sm text-slate-600">Valores:</div>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {Array.isArray(attr.valores) ? attr.valores.map((v: string) => (
-                    <div key={v} className="px-3 py-1 rounded-full bg-slate-100 text-sm flex items-center gap-2">
-                      {editingValue[attr.id] === v ? (
+                  {Array.isArray(attr.valores) ? attr.valores.map((v: any) => {
+                    const valorNombre = typeof v === "string" ? v : (v?.nombre ?? "");
+                    const valorPrecio = typeof v === "object" ? v?.precio : undefined;
+                    return (
+                    <div key={valorNombre} className="px-3 py-1 rounded-full bg-slate-100 text-sm flex items-center gap-2">
+                      {editingValue[attr.id] === valorNombre ? (
                         <>
                           <input className="px-2 py-1 text-sm" value={editingValue[attr.id] || ""} onChange={e => setEditingValue({ ...editingValue, [attr.id]: e.target.value })} />
-                          <button className="text-xs text-emerald-600" onClick={() => saveEditValue(attr.id, v)}>Guardar</button>
+                          <button className="text-xs text-emerald-600" onClick={() => saveEditValue(attr.id, valorNombre)}>Guardar</button>
                           <button className="text-xs text-slate-600" onClick={() => cancelEditValue(attr.id)}>Cancelar</button>
                         </>
                       ) : (
                         <>
-                          <span>{v}</span>
-                          <button className="text-xs text-slate-600" onClick={() => startEditValue(attr.id, v)}>✏️</button>
-                          <button className="text-xs text-red-500" onClick={() => handleDeleteValue(attr.id, v)}>🗑️</button>
+                          <span>{valorNombre}{valorPrecio !== undefined && valorPrecio !== null && valorPrecio > 0 ? ` (+$${valorPrecio})` : ""}</span>
+                          <button className="text-xs text-slate-600" onClick={() => startEditValue(attr.id, valorNombre)}>✏️</button>
+                          <button className="text-xs text-red-500" onClick={() => handleDeleteValue(attr.id, valorNombre)}>🗑️</button>
                         </>
                       )}
                     </div>
-                  )) : null}
+                    );
+                  }) : null}
                 </div>
                 <div className="mt-3 flex items-center gap-2">
                   <input placeholder="Nuevo valor" value={newValuesMap[attr.id] || ""} onChange={e => onNewValueChange(attr.id, e.target.value)} className="px-2 py-1 border rounded text-sm" />

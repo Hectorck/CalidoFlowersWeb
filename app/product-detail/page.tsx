@@ -43,6 +43,9 @@ export default function ProductDetailPage({ params }) {
 
   const searchParams = useSearchParams();
 
+  const variantAttrValue = (v: any): string =>
+    typeof v === "object" && v !== null ? String(v.nombre ?? "") : String(v ?? "");
+
   // Actualizar imagen principal cuando cambia la variación seleccionada
   useEffect(() => {
     if (!producto?.stockVariants) {
@@ -61,7 +64,7 @@ export default function ProductDetailPage({ params }) {
     const matchingVariant = producto.stockVariants.find((variant: any) => {
       if (!variant.attributes) return false;
       return variationAttributeIds.every(
-        (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+        (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
       );
     });
 
@@ -284,7 +287,7 @@ export default function ProductDetailPage({ params }) {
     const matchingVariant = producto.stockVariants.find((variant: any) => {
       if (!variant.attributes) return false;
       return variationAttributeIds.every(
-        (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+        (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
       );
     });
 
@@ -324,7 +327,7 @@ export default function ProductDetailPage({ params }) {
       const matchingVariant = hasStockAttrs && producto?.stockVariants?.find((variant: any) => {
         if (!variant.attributes) return false;
         return variationAttributeIds.every(
-          (attrId) => variant.attributes[attrId] === selectedVariations[attrId]
+          (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
         );
       });
 
@@ -784,10 +787,10 @@ export default function ProductDetailPage({ params }) {
             </div>
 
             {/* Descripción debajo de Añadir al carrito */}
+            {rawDescripcion.trim() && (
             <div className="mt-6">
               <h2 className="text-lg font-semibold mb-2 text-black dark:text-white">Descripción del producto</h2>
-              {rawDescripcion.trim() ? (
-                descItems.length > 0 && (descItems.length > 1 || descItems[0].sub.length > 0 || descItems[0].text !== rawDescripcion.trim()) ? (
+              {descItems.length > 0 && (descItems.length > 1 || descItems[0].sub.length > 0 || descItems[0].text !== rawDescripcion.trim()) ? (
                   <ul className="space-y-2">
                     {descItems.map((item, idx) => (
                       <li key={idx} className="flex gap-2 text-sm text-black/80 dark:text-white/80 leading-relaxed">
@@ -809,11 +812,9 @@ export default function ProductDetailPage({ params }) {
                   </ul>
                 ) : (
                   <p className="text-sm text-black/80 dark:text-white/80 leading-relaxed whitespace-pre-line">{rawDescripcion}</p>
-                )
-              ) : (
-                <p className="text-sm text-slate-400 dark:text-white/40">Sin descripción</p>
               )}
             </div>
+            )}
 
             {/* Descripción */}
             {descItems.length > 0 && (

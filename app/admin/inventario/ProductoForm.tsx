@@ -197,10 +197,16 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     };
   }, []);
 
+  function attrValueToString(v: any): string {
+    if (v == null) return "";
+    if (typeof v === "object") return String(v.nombre ?? "");
+    return String(v);
+  }
+
   function getVariantKey(attributes: Record<string, string>) {
     return Object.keys(attributes)
       .sort()
-      .map((key) => `${key}:${attributes[key]}`)
+      .map((key) => `${key}:${attrValueToString(attributes[key])}`)
       .join("|");
   }
 
@@ -211,7 +217,9 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   function normalizeVariantAttributes(variant: StockVariant) {
     const currentAttributes = (variant as StockVariant & { attributes?: Record<string, string> }).attributes;
     if (currentAttributes && Object.keys(currentAttributes).length > 0) {
-      return currentAttributes;
+      return Object.fromEntries(
+        Object.entries(currentAttributes).map(([k, v]) => [k, attrValueToString(v)])
+      );
     }
 
     const legacyAttributes: Record<string, string> = {};
@@ -255,7 +263,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
       }
 
       // Otherwise, keep original key (best-effort)
-      mapped[k] = v;
+      mapped[k] = attrValueToString(v);
     });
     return mapped;
   }
@@ -579,7 +587,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
     return Object.entries(attributes)
       .map(([attrId, value]) => {
         const attributeName = atributos.find((item: any) => item.id === attrId)?.nombre || attrId;
-        return `${attributeName}: ${value}`;
+        return `${attributeName}: ${attrValueToString(value)}`;
       })
       .join(" · ");
   }
@@ -852,13 +860,12 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         </label>
 
         <label className="block">
-          <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Descripción</span>
+          <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">Descripción <span className="text-xs font-normal text-slate-400">(opcional)</span></span>
           <textarea
             className="min-h-56 w-full rounded-3xl border border-slate-200 bg-white px-4 py-4 text-base text-slate-900 outline-none transition focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
             value={descripcion}
             onChange={e => setDescripcion(e.target.value)}
             placeholder="Describe el producto enfócate en sus características principales, origen, uso y detalles de garantía"
-            required
           />
           <span className="mt-2 block text-sm text-slate-400">10000 caracteres restantes</span>
         </label>
@@ -1290,7 +1297,7 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                                 return (
                                   <span key={attrId}>
                                     {i > 0 && " · "}
-                                    {name}: <span className="font-bold">{value}</span>
+                                    {name}: <span className="font-bold">{attrValueToString(value)}</span>
                                   </span>
                                 );
                               })}
