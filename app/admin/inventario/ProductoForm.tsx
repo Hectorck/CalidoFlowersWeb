@@ -6,7 +6,7 @@ import { obtenerProductos } from "../../lib/productos-db";
 import { obtenerTiposFlores } from "../../lib/tipos-flores-db";
 import { obtenerBodegas } from "../../lib/bodegas-db";
 import { obtenerAtributos, agregarValorAtributo, actualizarPrecioValorAtributo } from "../../lib/atributos-db";
-import type { StockVariant } from "../../lib/productos-db";
+import type { StockVariant, MultiPrecio, VariacionFijaPrecioMap } from "../../lib/productos-db";
 
 // ─────────────────────────────────────────────────────────────────────────
 // FIXES APLICADOS PARA MOVIL (iPhone / Android) — ver resumen al final del chat
@@ -51,6 +51,7 @@ type Producto = {
   bodegas?: string[];
   personalizado?: boolean;
   camposPersonalizacion?: { id: string; nombre: string; tipo: string; requerido?: boolean }[];
+  multiPrecios?: MultiPrecio[];
 };
 
 type ProductoFormProps = {
@@ -170,6 +171,9 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
   const [camposPersonalizacion, setCamposPersonalizacion] = useState<{ id: string; nombre: string; tipo: string; requerido?: boolean }[]>(initialData?.camposPersonalizacion || []);
   const [draftDisponible, setDraftDisponible] = useState(false);
   const [editingValuePrice, setEditingValuePrice] = useState<{ attrId: string; valorNombre: string } | null>(null);
+  const [hasMultiPrecios, setHasMultiPrecios] = useState<boolean>(Boolean(initialData?.multiPrecios?.length > 0));
+  const [multiPrecios, setMultiPrecios] = useState<MultiPrecio[]>(initialData?.multiPrecios || []);
+  const [variacionFijaPrecioMap, setVariacionFijaPrecioMap] = useState<VariacionFijaPrecioMap>(initialData?.variacionFijaPrecioMap || {});
 
   // ── Manejo de URLs de imagen sin fugas de memoria ──
   // Un solo blob URL por archivo, se reutiliza en cada render y se libera
@@ -507,6 +511,16 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
           })
         }));
         setAtributos(normalized);
+
+        // Si es un atributo fijo y hay multiprecios, asignar el nuevo valor a "todos" por defecto
+        const isFixedAttr = fixedAttributeIds.includes(id);
+        if (isFixedAttr && hasMultiPrecios && multiPrecios.length > 0) {
+          const mapKey = `${id}:${value}`;
+          setVariacionFijaPrecioMap(prev => ({
+            ...prev,
+            [mapKey]: "todos"
+          }));
+        }
       })
       .catch((err) => {
         console.error(err);
@@ -1197,11 +1211,21 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                               Agregar valor
                             </button>
                           </div>
+                          {isFixedAttr && hasMultiPrecios && multiPrecios.length > 0 && (
+                            <div className="flex items-center gap-2 mt-2">
+                              <span className="text-[10px] text-amber-600">
+                                <span className="material-icons-round text-[10px] align-middle">info</span>
+                                Configura a qué tipo de precio aplica cada valor
+                              </span>
+                            </div>
+                          )}
                           <div className="space-y-2">
                             {(attr.valores || []).map((value: any) => {
                               const valorNombre = value.nombre;
                               const valorPrecio = value.precio;
                               const isEditing = editingValuePrice?.attrId === attr.id && editingValuePrice?.valorNombre === valorNombre;
+                              const mapKey = `${attr.id}:${valorNombre}`;
+                              const precioTipoId = variacionFijaPrecioMap[mapKey] || "todos";
 
                               return (
                                 <div key={valorNombre} className="flex items-center gap-2">
@@ -1240,6 +1264,24 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
                                         <span className="material-icons-round text-sm">close</span>
                                       </button>
                                     </div>
+                                  )}
+                                  {hasMultiPrecios && multiPrecios.length > 0 && (
+                                    <select
+                                      value={precioTipoId}
+                                      onChange={(e) => {
+                                        setVariacionFijaPrecioMap(prev => ({
+                                          ...prev,
+                                          [mapKey]: e.target.value
+                                        }));
+                                      }}
+                                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                                      title="Tipo de precio al que aplica esta variación"
+                                    >
+                                      <option value="todos">Todos</option>
+                                      {multiPrecios.map((mp) => (
+                                        <option key={mp.id} value={mp.id}>{mp.nombre}</option>
+                                      ))}
+                                    </select>
                                   )}
                                 </div>
                               );
@@ -1414,6 +1456,101 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
           <input className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-base font-semibold text-slate-400 outline-none" type="text" value="Se aplicará al precio base al comprar" readOnly />
         </label>
       </div>
+
+      {/* Sección de multiprecios */}
+      <div className="mt-8 rounded-[26px] bg-slate-50 p-5">
+        <label className="block mb-4">
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              checked={hasMultiPrecios}
+              onChange={e => {
+                const enabled = e.target.checked;
+                setHasMultiPrecios(enabled);
+                if (!enabled) {
+                  setMultiPrecios([]);
+                }
+              }}
+              className="w-5 h-5 rounded cursor-pointer accent-rose-500"
+            />
+            <span className="text-sm font-semibold text-slate-700">Se manejan multiprecios</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 ml-8">Permite definir diferentes tipos de precio para el mismo producto (ej: globos con aire normal, con helio)</p>
+        </label>
+
+        {hasMultiPrecios && (
+          <div className="mt-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-700">Tipos de precio</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const nuevoPrecio: MultiPrecio = {
+                    id: `precio-${Date.now()}`,
+                    nombre: "",
+                    precio: 0
+                  };
+                  setMultiPrecios([...multiPrecios, nuevoPrecio]);
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-600 transition"
+              >
+                <span className="material-icons-round text-sm">add</span>
+                Agregar tipo de precio
+              </button>
+            </div>
+
+            {multiPrecios.length === 0 ? (
+              <p className="text-xs text-slate-500">No hay tipos de precio agregados</p>
+            ) : (
+              <div className="space-y-2">
+                {multiPrecios.map((mp, idx) => (
+                  <div key={mp.id} className="flex gap-2 items-start rounded-lg border border-slate-200 bg-white p-3">
+                    <div className="flex-1 space-y-2">
+                      <input
+                        type="text"
+                        value={mp.nombre}
+                        onChange={(e) => {
+                          const actualizados = [...multiPrecios];
+                          actualizados[idx].nombre = e.target.value;
+                          setMultiPrecios(actualizados);
+                        }}
+                        placeholder="Nombre (ej: Globo con aire normal)"
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-200"
+                      />
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        value={mp.precio}
+                        onChange={(e) => {
+                          const actualizados = [...multiPrecios];
+                          actualizados[idx].precio = Number(e.target.value);
+                          setMultiPrecios(actualizados);
+                        }}
+                        placeholder="0.00"
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-200"
+                      />
+                      {mp.precio === 0 && (
+                        <p className="text-xs text-amber-600">Si el precio es 0, se mostrará "Consulte el precio" en la vista del cliente</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiPrecios(multiPrecios.filter((_, i) => i !== idx));
+                      }}
+                      className="mt-1 rounded-lg p-2 text-red-500 hover:bg-red-50 transition"
+                    >
+                      <span className="material-icons-round text-lg">delete</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 
@@ -1577,7 +1714,9 @@ export default function ProductoForm({ initialData = null, onSave, onCancel }: P
         descripcion,
         caracteristicas: caracteristicas.trim() ? caracteristicas.split("\n").filter(c => c.trim().length > 0) : undefined,
         personalizado,
-        camposPersonalizacion: personalizado ? camposPersonalizacion.filter(c => c.nombre.trim() !== "") : undefined
+        camposPersonalizacion: personalizado ? camposPersonalizacion.filter(c => c.nombre.trim() !== "") : undefined,
+        multiPrecios: hasMultiPrecios && multiPrecios.length > 0 ? multiPrecios.filter(mp => mp.nombre.trim() !== "") : undefined,
+        variacionFijaPrecioMap: hasMultiPrecios && Object.keys(variacionFijaPrecioMap).length > 0 ? variacionFijaPrecioMap : undefined
       });
 
       // Se guardó con éxito: ya no hace falta el borrador

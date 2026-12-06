@@ -128,7 +128,11 @@ export default function CartPage() {
         const cantidad = p.cantidad || 1;
         const variationText = getVariationText(p);
         const productImage = getProductImage(p);
-        return `• ${cantidad}x ${p.nombre}${variationText} (Entrega Aproximada en: ${tiempoEntrega}h)\n  Imagen: ${productImage}`;
+
+        // Agregar tipo de precio si está seleccionado
+        const precioTipoText = p.selectedPrecioNombre ? ` [${p.selectedPrecioNombre}]` : "";
+
+        return `• ${cantidad}x ${p.nombre}${precioTipoText}${variationText} (Entrega Aproximada en: ${tiempoEntrega}h)\n  Imagen: ${productImage}`;
       })
       .join("\n");
 

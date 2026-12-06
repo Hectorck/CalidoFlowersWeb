@@ -21,6 +21,9 @@ interface VariationsManagerProps {
   selectedVariations: Record<string, string>; // Mapeo de atributoId -> valor seleccionado
   onVariationChange: (attrId: string, value: string) => void;
   onStockChange?: (stock: number) => void;
+  variacionFijaPrecioMap?: Record<string, string>; // Mapeo de variaciones a tipos de precio
+  selectedPrecioId?: string; // ID del tipo de precio seleccionado
+  multiPrecios?: any[]; // Array de multiprecios del producto
 }
 
 export default function VariationsManager({
@@ -31,6 +34,9 @@ export default function VariationsManager({
   selectedVariations,
   onVariationChange,
   onStockChange,
+  variacionFijaPrecioMap = {},
+  selectedPrecioId = "",
+  multiPrecios = [],
 }: VariationsManagerProps) {
   // Calcular opciones disponibles para cada atributo
   const availableOptions = useMemo(() => {
@@ -76,11 +82,31 @@ export default function VariationsManager({
         };
       });
 
-      formatted[targetAttrId] = valoresConPrecio.sort((a, b) => a.nombre.localeCompare(b.nombre));
+      // Filtrar por tipo de precio si hay multiprecios configurados
+      const filteredValores = valoresConPrecio.filter((valor: any) => {
+        // Si no hay multiprecios o no hay tipo seleccionado, mostrar todos
+        if (!multiPrecios || multiPrecios.length === 0 || !selectedPrecioId) {
+          return true;
+        }
+
+        const mapKey = `${targetAttrId}:${valor.nombre}`;
+        const precioTipoId = variacionFijaPrecioMap[mapKey];
+
+        // Si el valor está configurado en el mapa
+        if (precioTipoId) {
+          // Mostrar solo si es "todos" o coincide con el tipo seleccionado
+          return precioTipoId === "todos" || precioTipoId === selectedPrecioId;
+        } else {
+          // Si NO está configurado en el mapa, mostrar para todos (comportamiento por defecto)
+          return true;
+        }
+      });
+
+      formatted[targetAttrId] = filteredValores.sort((a, b) => a.nombre.localeCompare(b.nombre));
     });
 
     return formatted;
-  }, [stockVariants, variationAttributeIds, selectedVariations, attributesData]);
+  }, [stockVariants, variationAttributeIds, selectedVariations, attributesData, variacionFijaPrecioMap, selectedPrecioId, multiPrecios]);
 
   // Calcular stock disponible
   const currentStock = useMemo(() => {

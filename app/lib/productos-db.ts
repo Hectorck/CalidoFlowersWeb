@@ -7,6 +7,19 @@ export interface StockVariant {
   label?: string;
   variantKey?: string;
   imagenIndice?: number; // Índice de la imagen en el array de imágenes del producto
+  precioTipoId?: string; // ID del tipo de precio al que aplica esta variación
+}
+
+export interface MultiPrecio {
+  id: string;
+  nombre: string;
+  precio: number;
+}
+
+// Mapeo de variaciones fijas a tipos de precio
+// Clave: "{attrId}:{valorNombre}", Valor: precioTipoId o "todos"
+export interface VariacionFijaPrecioMap {
+  [key: string]: string; // "todos" o el ID del tipo de precio
 }
 
 export interface Producto {
@@ -31,6 +44,8 @@ export interface Producto {
   destacado?: boolean;
   createdAt?: number | Date;
   fechaCreacion?: any;
+  multiPrecios?: MultiPrecio[]; // Tipos de precio múltiples (ej: globos con aire normal, con helio)
+  variacionFijaPrecioMap?: VariacionFijaPrecioMap; // Mapeo de variaciones fijas a tipos de precio
   [key: string]: any;
 }
 

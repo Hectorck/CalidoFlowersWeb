@@ -1,6 +1,6 @@
 "use client";
 
-import { obtenerProductoPorId, obtenerProductosPorCategoria, obtenerProductosPorSubcategoria, obtenerProductosPorSubsubcategoria } from "../lib/productos-db";
+import { obtenerProductoPorId, obtenerProductosPorCategoria, obtenerProductosPorSubcategoria, obtenerProductosPorSubsubcategoria, type MultiPrecio, type VariacionFijaPrecioMap } from "../lib/productos-db";
 import { obtenerAtributos } from "../lib/atributos-db";
 import { Loading3DIcon } from "../components/Loading3DIcon";
 import ProductoCard from "../components/ProductoCard";
@@ -32,6 +32,7 @@ export default function ProductDetailPage({ params }) {
   const [atributos, setAtributos] = useState<Record<string, string>>({}); // Mapeo de ID -> nombre
   const [atributosData, setAtributosData] = useState<any[]>([]); // Datos completos de atributos con precios
   const [personalizacionValues, setPersonalizacionValues] = useState<Record<string, string>>({});
+  const [selectedPrecioId, setSelectedPrecioId] = useState<string>(""); // ID del tipo de precio seleccionado
 
   const {
     isLogged, user, isAdmin,
@@ -138,6 +139,52 @@ export default function ProductDetailPage({ params }) {
   }
 }, [selectedVariations, producto?.id]);
 
+  // Seleccionar por defecto el primer tipo de precio cuando el producto tiene multiprecios
+  useEffect(() => {
+    if (!producto?.multiPrecios || producto.multiPrecios.length === 0) {
+      setSelectedPrecioId("");
+      return;
+    }
+
+    // Si no hay un precio seleccionado, seleccionar el primero
+    if (!selectedPrecioId) {
+      setSelectedPrecioId(producto.multiPrecios[0].id);
+    }
+  }, [producto?.multiPrecios, selectedPrecioId]);
+
+  // Limpiar variaciones cuando cambia el tipo de precio seleccionado
+  useEffect(() => {
+    if (!selectedPrecioId || !producto?.variacionFijaPrecioMap) {
+      return;
+    }
+
+    const variacionFijaPrecioMap = producto.variacionFijaPrecioMap;
+    const allVariationIds = [...(producto?.variationAttributeIds || []), ...(producto?.fixedVariationAttributeIds || [])];
+
+    // Para cada atributo, verificar si la selección actual sigue siendo válida
+    const newSelections = { ...selectedVariations };
+    let hasChanges = false;
+
+    allVariationIds.forEach((attrId: string) => {
+      const valorSeleccionado = selectedVariations[attrId];
+      if (!valorSeleccionado) return;
+
+      const mapKey = `${attrId}:${valorSeleccionado}`;
+      const precioTipoId = variacionFijaPrecioMap[mapKey];
+
+      // Si la variación no aplica al tipo de precio seleccionado, limpiarla
+      if (precioTipoId && precioTipoId !== "todos" && precioTipoId !== selectedPrecioId) {
+        delete newSelections[attrId];
+        hasChanges = true;
+      }
+    });
+
+    if (hasChanges) {
+      setSelectedVariations(newSelections);
+      setCantidad(1);
+    }
+  }, [selectedPrecioId, producto?.variacionFijaPrecioMap, producto?.variationAttributeIds, producto?.fixedVariationAttributeIds]);
+
 
 
   useEffect(() => {
@@ -243,7 +290,16 @@ export default function ProductDetailPage({ params }) {
   const imageContainerWidthClass = isEnsamblesProduct ? "md:w-[60%]" : "md:w-[44%]";
 
   // Obtener precio base del producto (sin variaciones)
-  const basePrice = Number(producto.precio || 0);
+  // Si el producto tiene multiprecios, usar el precio del tipo seleccionado
+  const basePrice = (() => {
+    if (producto?.multiPrecios && producto.multiPrecios.length > 0 && selectedPrecioId) {
+      const selectedPrecio = producto.multiPrecios.find((mp: MultiPrecio) => mp.id === selectedPrecioId);
+      if (selectedPrecio) {
+        return selectedPrecio.precio;
+      }
+    }
+    return Number(producto?.precio || 0);
+  })();
 
   // Calcular precio extra de variaciones seleccionadas
   const variationPriceExtra = (() => {
@@ -341,6 +397,10 @@ export default function ProductDetailPage({ params }) {
         ...(hasAnyVariations && { selectedVariations, variationAttributeIds, fixedVariationAttributeIds: hasFixedAttrs ? fixedAttributeIds : undefined }),
         ...(producto as any)?.personalizado && { personalizacionValues },
         ...(matchingVariant?.imagenIndice !== undefined && { imagenIndiceVariacion: matchingVariant.imagenIndice }),
+        ...(selectedPrecioId && {
+          selectedPrecioId,
+          selectedPrecioNombre: producto.multiPrecios?.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre
+        }),
         cartKey: currentCartKey,
       };
       addCarrito(cartItem);
@@ -544,15 +604,15 @@ export default function ProductDetailPage({ params }) {
             </div>
 
             <div className="flex items-baseline gap-3 flex-wrap">
-              {hasDiscount && (
+              {hasDiscount && finalPrice !== 0 && (
                 <span className="text-sm text-slate-400 dark:text-white/20 line-through">
                   ${fakeOldPrice?.toFixed(2)}
                 </span>
               )}
               <span className="text-3xl font-extrabold text-slate-800 dark:text-white">
-                ${hasVariations ? basePrice.toFixed(2) : finalPrice.toFixed(2)}
+                {finalPrice === 0 ? "Consulte el precio" : `$${finalPrice.toFixed(2)}`}
               </span>
-              {hasDiscount && (
+              {hasDiscount && finalPrice !== 0 && (
                 <span className="text-xs font-semibold text-red-500 bg-red-50 dark:bg-red-400/10 px-2 py-0.5 rounded-full">
                   {discount}% OFF
                 </span>
@@ -579,6 +639,24 @@ export default function ProductDetailPage({ params }) {
               </span>
             </div>
 
+            {/* Selector de tipos de precio (multiprecios) */}
+            {producto?.multiPrecios && producto.multiPrecios.length > 0 && (
+              <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
+                <VariationSelector
+                  label="Tipo de precio"
+                  options={producto.multiPrecios.map((mp: MultiPrecio) => mp.nombre)}
+                  selectedValue={selectedPrecioId ? producto.multiPrecios.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre || "" : ""}
+                  onSelect={(value) => {
+                    const selectedPrecio = producto.multiPrecios.find((mp: MultiPrecio) => mp.nombre === value);
+                    if (selectedPrecio) {
+                      setSelectedPrecioId(selectedPrecio.id);
+                      setCantidad(1);
+                    }
+                  }}
+                />
+              </div>
+            )}
+
             {/* Selectors de variaciones */}
             {hasVariations && variationAttributeIds.length > 0 && (
               <VariationsManager
@@ -600,6 +678,9 @@ export default function ProductDetailPage({ params }) {
                   setCantidad(1);
                 }}
                 onStockChange={setCurrentStock}
+                variacionFijaPrecioMap={(producto as any)?.variacionFijaPrecioMap || {}}
+                selectedPrecioId={selectedPrecioId}
+                multiPrecios={producto?.multiPrecios || []}
               />
             )}
 
@@ -608,10 +689,35 @@ export default function ProductDetailPage({ params }) {
               <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
                 {fixedAttributeIds.map((attrId) => {
                   const attr = atributosData.find((a: any) => a.id === attrId);
-                  const options = (attr?.valores || []).map((v: any) => ({
-                    nombre: typeof v === "string" ? v : v.nombre,
-                    precio: typeof v === "string" ? undefined : v.precio,
-                  }));
+                  const variacionFijaPrecioMap = (producto as any)?.variacionFijaPrecioMap || {};
+
+                  // Filtrar opciones según el tipo de precio seleccionado
+                  const options = (attr?.valores || [])
+                    .map((v: any) => {
+                      const valorNombre = typeof v === "string" ? v : v.nombre;
+                      const mapKey = `${attrId}:${valorNombre}`;
+                      const precioTipoId = variacionFijaPrecioMap[mapKey];
+
+                      // Si hay multiprecios y hay un tipo seleccionado, filtrar
+                      if (producto?.multiPrecios && producto.multiPrecios.length > 0 && selectedPrecioId) {
+                        // Si el valor está configurado en el mapa
+                        if (precioTipoId) {
+                          // Mostrar solo si es "todos" o coincide con el tipo seleccionado
+                          if (precioTipoId !== "todos" && precioTipoId !== selectedPrecioId) {
+                            return null;
+                          }
+                        }
+                        // Si NO está configurado en el mapa, mostrar para todos (comportamiento por defecto)
+                      }
+
+                      return valorNombre;
+                    })
+                    .filter((opt: any) => opt !== null);
+
+                  // Si no hay opciones después del filtrado, no mostrar el selector
+                  if (options.length === 0) {
+                    return null;
+                  }
 
                   return (
                     <VariationSelector
@@ -636,7 +742,7 @@ export default function ProductDetailPage({ params }) {
                   <div className="text-sm md:text-base text-slate-600 dark:text-white/50 space-y-1.5">
                     <div className="flex justify-between gap-2">
                       <span>Precio base:</span>
-                      <span className="font-semibold">${basePrice.toFixed(2)}</span>
+                      <span className="font-semibold">{basePrice === 0 ? "Consulte el precio" : `$${basePrice.toFixed(2)}`}</span>
                     </div>
                     {allVariationIds.map(attrId => {
                       const valorSeleccionado = selectedVariations[attrId];
@@ -665,15 +771,15 @@ export default function ProductDetailPage({ params }) {
                 <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-3">
                   <span className="text-sm md:text-base font-semibold text-slate-700 dark:text-white/80">Precio total:</span>
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    {hasDiscount && (
+                    {hasDiscount && finalPrice !== 0 && (
                       <span className="text-xs md:text-sm text-slate-400 dark:text-white/20 line-through">
                         ${fakeOldPrice?.toFixed(2)}
                       </span>
                     )}
                     <span className="text-3xl md:text-4xl font-extrabold text-slate-800 dark:text-white">
-                      ${finalPrice.toFixed(2)}
+                      {finalPrice === 0 ? "Consulte el precio" : `$${finalPrice.toFixed(2)}`}
                     </span>
-                    {hasDiscount && (
+                    {hasDiscount && finalPrice !== 0 && (
                       <span className="text-xs md:text-sm font-semibold text-red-500 bg-red-50 dark:bg-red-400/10 px-2 md:px-3 py-0.5 md:py-1 rounded-full">
                         {discount}% OFF
                       </span>
