@@ -8,6 +8,7 @@ import {
   eliminarBodega,
   escucharBodegas,
   setNuevaColeccion,
+  setBodegaDestacada,
   type Bodega
 } from "../../lib/bodegas-db";
 
@@ -19,6 +20,7 @@ export default function BodegasAdminPanel() {
   const [formData, setFormData] = useState({ nombre: "", tiempoEntrega: 24 });
   const [error, setError] = useState("");
   const [settingNuevaColeccion, setSettingNuevaColeccion] = useState(false);
+  const [settingDestacada, setSettingDestacada] = useState<string | null>(null);
 
   // Cargar bodegas con listener en tiempo real
   useEffect(() => {
@@ -45,6 +47,8 @@ export default function BodegasAdminPanel() {
       } else {
         await crearBodega(formData.nombre, formData.tiempoEntrega);
       }
+      // Limpiar la caché de bodegas en sessionStorage
+      sessionStorage.removeItem("prod:bodegas");
       setFormData({ nombre: "", tiempoEntrega: 24 });
       setEditingId(null);
       setShowForm(false);
@@ -64,6 +68,8 @@ export default function BodegasAdminPanel() {
     if (confirm("¿Estás seguro de que quieres eliminar esta bodega?")) {
       try {
         await eliminarBodega(id);
+        // Limpiar la caché de bodegas en sessionStorage
+        sessionStorage.removeItem("prod:bodegas");
       } catch (err) {
         setError("Error al eliminar la bodega");
         console.error(err);
@@ -82,11 +88,27 @@ export default function BodegasAdminPanel() {
     try {
       setSettingNuevaColeccion(true);
       await setNuevaColeccion(bodegaId);
+      // Limpiar la caché de bodegas en sessionStorage
+      sessionStorage.removeItem("prod:bodegas");
     } catch (err) {
       setError("Error al actualizar Nueva Colección");
       console.error(err);
     } finally {
       setSettingNuevaColeccion(false);
+    }
+  };
+
+  const handleToggleDestacada = async (bodegaId: string, esDestacada: boolean) => {
+    try {
+      setSettingDestacada(bodegaId);
+      await setBodegaDestacada(bodegaId, esDestacada);
+      // Limpiar la caché de bodegas en sessionStorage
+      sessionStorage.removeItem("prod:bodegas");
+    } catch (err) {
+      setError("Error al actualizar colección destacada");
+      console.error(err);
+    } finally {
+      setSettingDestacada(null);
     }
   };
 
@@ -138,6 +160,48 @@ export default function BodegasAdminPanel() {
                   )}
                 </div>
               </button>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Selector de Colecciones Destacadas */}
+      <div className="bg-purple-50 dark:bg-purple-900/20 p-6 rounded-lg mb-6 border border-purple-200 dark:border-purple-800">
+        <h3 className="text-lg font-bold mb-2 text-slate-900 dark:text-white">
+          Colecciones Destacadas
+        </h3>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+          Marca las colecciones importantes (ej: San Valentín, Navidad) para que aparezcan en el filtro de la página de productos.
+        </p>
+        <div className="grid gap-2">
+          {loading ? (
+            <p className="text-slate-500">Cargando bodegas...</p>
+          ) : bodegas.length === 0 ? (
+            <p className="text-slate-500">No hay bodegas disponibles</p>
+          ) : (
+            bodegas.map((bodega) => (
+              <label
+                key={bodega.id}
+                className={`p-3 rounded-lg text-left font-medium transition-all cursor-pointer flex items-center gap-3 ${
+                  bodega.esDestacada
+                    ? "bg-purple-600 text-white border-2 border-purple-700"
+                    : "bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:border-purple-400 dark:hover:border-purple-400"
+                } ${settingDestacada === bodega.id ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={bodega.esDestacada || false}
+                  onChange={(e) => handleToggleDestacada(bodega.id, e.target.checked)}
+                  disabled={settingDestacada === bodega.id}
+                  className="w-5 h-5 rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                />
+                <span className="flex-1">{bodega.nombre}</span>
+                {bodega.esDestacada && (
+                  <span className="text-xs bg-white text-purple-600 px-2 py-1 rounded font-bold">
+                    ✓ Destacada
+                  </span>
+                )}
+              </label>
             ))
           )}
         </div>

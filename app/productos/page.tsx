@@ -372,10 +372,10 @@ const ColeccionSelector = React.memo(function ColeccionSelector({
               className="text-2xl font-bold tracking-tight sm:text-3xl"
               style={{ fontFamily: "var(--font-heading-family)", color: "var(--color-ink)" }}
             >
-              Seleccione una colección
+              Colecciones destacadas
             </h2>
             <p className="mt-2 text-sm" style={{ color: "var(--color-ink-soft)" }}>
-              Elige una para ver sus productos exclusivos
+              Elige una colección especial para ver sus productos
             </p>
           </div>
 
@@ -399,7 +399,10 @@ const ColeccionSelector = React.memo(function ColeccionSelector({
                 inventory_2
               </span>
               <p className="text-sm" style={{ color: "var(--color-ink-soft)" }}>
-                No hay colecciones disponibles en este momento
+                No hay colecciones destacadas en este momento
+              </p>
+              <p className="text-xs" style={{ color: "var(--color-ink-soft)" }}>
+                Usa el filtro de colecciones para ver todas las disponibles
               </p>
             </div>
           ) : (
@@ -525,6 +528,12 @@ function ProductosContent() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectorOpen, setSelectorOpen] = useState(false);
 
+  /* ---- Datos derivados ---- */
+  const bodegasDestacadas = useMemo(
+    () => bodegas.filter((b) => b.esDestacada),
+    [bodegas]
+  );
+
   /* ---- Actualizar la URL (callback estable: lee searchParams desde un ref) ---- */
   const spRef = useRef(searchParams);
   spRef.current = searchParams;
@@ -562,16 +571,16 @@ function ProductosContent() {
   useEffect(() => {
     if (bodegasLoading || selectorHandled.current) return;
     selectorHandled.current = true;
-    if (bodegas.length === 0) return;
+    // Solo abrir el modal si hay colecciones destacadas disponibles
+    if (bodegasDestacadas.length === 0) return;
     if (!bodega) setSelectorOpen(true);
-  }, [bodegasLoading, bodegas.length, bodega]);
+  }, [bodegasLoading, bodegasDestacadas.length, bodega]);
 
-  // Si la colección de la URL no existe, la limpiamos y pedimos que elija una
+  // Si la colección de la URL no existe, la limpiamos
   useEffect(() => {
     if (bodegasLoading || !bodega || bodegas.length === 0) return;
     if (!bodegas.some((b) => b.id === bodega)) {
       updateParams({ coleccion: null });
-      setSelectorOpen(true);
     }
   }, [bodegasLoading, bodega, bodegas, updateParams]);
 
@@ -634,6 +643,7 @@ function ProductosContent() {
     [updateParams]
   );
   const selectTipo = useCallback((v: string) => updateParams({ tipo: v || null }), [updateParams]);
+  const selectColeccion = useCallback((v: string) => updateParams({ coleccion: v || null }), [updateParams]);
   const selectOrden = useCallback(
     (v: string) => updateParams({ orden: v === DEFAULT_ORDEN ? null : v }),
     [updateParams]
@@ -980,6 +990,11 @@ function ProductosContent() {
     [tiposFlores]
   );
 
+  const coleccionOpts: Opt[] = useMemo(
+    () => [{ value: "", label: "Todas" }, ...bodegas.map((b) => ({ value: b.id, label: b.nombre }))],
+    [bodegas]
+  );
+
   const priceLabel = useMemo(
     () =>
       precioMin && precioMax
@@ -1105,7 +1120,7 @@ function ProductosContent() {
       {/* Modal de colecciones: aparece de entrada sobre el catálogo difuminado */}
       {selectorOpen && (
         <ColeccionSelector
-          bodegas={bodegas}
+          bodegas={bodegasDestacadas}
           loading={bodegasLoading}
           selectedId={bodega}
           onSelect={chooseBodega}
@@ -1118,7 +1133,7 @@ function ProductosContent() {
         className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12"
       >
         {/* ───── Colección activa (acceso directo al selector) ───── */}
-        {!bodegasLoading && bodegas.length > 0 && (
+        {!bodegasLoading && bodegasDestacadas.length > 0 && (
           <button
             type="button"
             onClick={() => setSelectorOpen(true)}
@@ -1140,10 +1155,10 @@ function ProductosContent() {
                 className="block text-[11px] font-semibold uppercase tracking-[0.18em]"
                 style={{ color: "var(--color-ink-soft)" }}
               >
-                Colección
+                Colección destacada
               </span>
               <span className="block truncate text-base font-semibold">
-                {selectedBodega ? selectedBodega.nombre : "Todas las colecciones"}
+                {selectedBodega ? selectedBodega.nombre : "Ver colecciones destacadas"}
               </span>
               {selectedBodega && (
                 <span className="text-xs" style={{ color: "var(--color-ink-soft)" }}>
@@ -1153,7 +1168,7 @@ function ProductosContent() {
             </span>
             <span className="inline-flex items-center gap-1 text-sm font-medium">
               <span className="hidden sm:inline">
-                {selectedBodega ? "Cambiar" : "Elegir colección"}
+                {selectedBodega ? "Cambiar" : "Elegir"}
               </span>
               <span className="material-icons-round text-[20px] transition-transform group-hover:translate-x-0.5">
                 swap_horiz
@@ -1317,6 +1332,25 @@ function ProductosContent() {
                 </Popover>
               )}
 
+              {bodegas.length > 0 && (
+                <Popover
+                  label="Colecciones"
+                  icon="collections"
+                  valueLabel={bodega ? bodegaLabel : undefined}
+                >
+                  {(close) => (
+                    <OptionList
+                      options={coleccionOpts}
+                      selected={bodega}
+                      onSelect={(v) => {
+                        selectColeccion(v);
+                        close();
+                      }}
+                    />
+                  )}
+                </Popover>
+              )}
+
               <Popover
                 label="Precio"
                 icon="attach_money"
@@ -1401,6 +1435,24 @@ function ProductosContent() {
                 ))}
               </div>
             )
+          )}
+
+          {/* Móvil: carrusel rápido de colecciones (solo tap) */}
+          {bodegas.length > 0 && (
+            <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
+              <Chip active={!bodega} onClick={() => selectColeccion("")}>
+                Todas
+              </Chip>
+              {bodegas.map((b) => (
+                <Chip
+                  key={b.id}
+                  active={b.id === bodega}
+                  onClick={() => selectColeccion(b.id)}
+                >
+                  {b.nombre}
+                </Chip>
+              ))}
+            </div>
           )}
         </div>
 
@@ -1742,6 +1794,23 @@ function ProductosContent() {
                         key={o.value || "__all"}
                         active={norm(o.value) === norm(tipoFlor)}
                         onClick={() => selectTipo(o.value)}
+                      >
+                        {o.label}
+                      </Chip>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {bodegas.length > 0 && (
+                <section>
+                  <SectionTitle>Colecciones</SectionTitle>
+                  <div className="flex flex-wrap gap-2">
+                    {coleccionOpts.map((o) => (
+                      <Chip
+                        key={o.value || "__all"}
+                        active={o.value === bodega}
+                        onClick={() => selectColeccion(o.value)}
                       >
                         {o.label}
                       </Chip>

@@ -17,6 +17,7 @@ export interface Bodega {
   nombre: string;
   tiempoEntrega: number; // en horas laborales (24 o 72)
   esNuevaColeccion?: boolean;
+  esDestacada?: boolean; // para mostrar en el filtro de colecciones destacadas
   createdAt?: Date;
 }
 
@@ -73,10 +74,17 @@ export async function setNuevaColeccion(bodegaId: string): Promise<void> {
       esNuevaColeccion: false
     }, { merge: true });
   }
-  
+
   // Luego, marcar la bodega seleccionada como Nueva Colección
   await setDoc(doc(db, COLLECTION, bodegaId), {
     esNuevaColeccion: true
+  }, { merge: true });
+}
+
+// Función para establecer si una bodega es destacada (aparece en el filtro de colecciones)
+export async function setBodegaDestacada(bodegaId: string, esDestacada: boolean): Promise<void> {
+  await setDoc(doc(db, COLLECTION, bodegaId), {
+    esDestacada
   }, { merge: true });
 }
 
