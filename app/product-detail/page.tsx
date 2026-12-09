@@ -11,6 +11,7 @@ import React, { useState, useEffect } from "react";
 import { useUser } from "../context/UserContext";
 import { useToast } from "../context/ToastContext";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import BottomBarPublic from "../components/BottomBarPublic";
 import dynamic from "next/dynamic";
 import { getCartItemKey } from "../context/userLocalStorage";
@@ -33,6 +34,7 @@ export default function ProductDetailPage({ params }) {
   const [atributosData, setAtributosData] = useState<any[]>([]); // Datos completos de atributos con precios
   const [personalizacionValues, setPersonalizacionValues] = useState<Record<string, string>>({});
   const [selectedPrecioId, setSelectedPrecioId] = useState<string>(""); // ID del tipo de precio seleccionado
+  const [lastLoadedId, setLastLoadedId] = useState<string | null>(null); // Para evitar recargas duplicadas
 
   const {
     isLogged, user, isAdmin,
@@ -189,13 +191,20 @@ export default function ProductDetailPage({ params }) {
 
   useEffect(() => {
     async function fetchProducto() {
-      setLoading(true);
       const id = params?.id || searchParams.get("id");
+      
+      // Evitar recargar si es el mismo producto (problema al regresar en el historial)
+      if (id === lastLoadedId && producto) {
+        return;
+      }
+      
+      setLoading(true);
       if (!id) { setProducto(null); setRelacionados([]); setLoading(false); return; }
       
       // Cargar producto principal
       const prod = await obtenerProductoPorId(id);
       setProducto(prod);
+      setLastLoadedId(id); // Guardar el ID cargado
       
       // Cargar relacionados después de tener el producto
       if (prod) {
@@ -473,14 +482,30 @@ export default function ProductDetailPage({ params }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col mt-2 bg-[var(--bg)] text-[var(--text)] transition-colors">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors">
       <BottomBarPublic/>
 
-      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 py-6 sm:py-10">
-        <div className="flex flex-col md:flex-row gap-8 lg:gap-14">
+      {/* Botón "Mira más productos" */}
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 py-3">
+        <Link
+          href={isAdmin ? "/admin/productos" : "/productos"}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all hover:scale-105"
+          style={{
+            background: "var(--card)",
+            color: "var(--text)",
+            border: "1px solid var(--border)"
+          }}
+        >
+          <span className="material-icons-round text-[18px]">arrow_back</span>
+          Mira más productos
+        </Link>
+      </div>
+
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 py-0 sm:py-1">
+        <div className="flex flex-col md:flex-row gap-3 lg:gap-6">
 
           {/* ══ GALERÍA + TABS ══════════════════════════════════════ */}
-          <div className={`w-full ${imageContainerWidthClass} flex flex-col gap-3`}>
+          <div className={`w-full ${imageContainerWidthClass} flex flex-col gap-1`}>
 
             {/* Imagen principal */}
             <div className="relative aspect-square rounded-2xl overflow-hidden bg-[var(--card)] border border-[var(--border)]">
@@ -543,7 +568,7 @@ export default function ProductDetailPage({ params }) {
             )}
 
             {/* ── TABS: Características — solo desktop ───── */}
-            <div className="hidden md:flex mt-1 flex-col gap-0 py-18">
+            <div className="hidden md:flex mt-0 flex-col gap-0 py-18">
               {/* Botones tab */}
               <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08]">
                 {hasCaracteristicas && (
@@ -563,11 +588,11 @@ export default function ProductDetailPage({ params }) {
 
               {/* Panel de contenido del tab activo */}
               {activeTab && (
-                <div className="border border-t-0 border-[var(--border)] rounded-b-xl px-4 py-4 bg-[var(--bgSecondary)]">
+                <div className="border border-t-0 border-[var(--border)] rounded-b-xl px-4 py-2 bg-[var(--bgSecondary)]">
 
                   {/* Panel: Características */}
                   {activeTab === "caracteristicas" && hasCaracteristicas && (
-                    <ul className="space-y-3">
+                    <ul className="space-y-1">
                       {caracteristicasArray.map((c, idx) => (
                         <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
                           <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
@@ -587,7 +612,7 @@ export default function ProductDetailPage({ params }) {
           </div>
 
           {/* ══ INFO ════════════════════════════════════════════════ */}
-          <div className="flex-1 flex flex-col gap-5 min-w-0">
+          <div className="flex-1 flex flex-col gap-1 min-w-0">
 
             {/* Nombre + SKU */}
             <div>
@@ -894,7 +919,7 @@ export default function ProductDetailPage({ params }) {
 
             {/* Descripción debajo de Añadir al carrito */}
             {rawDescripcion.trim() && (
-            <div className="mt-6">
+            <div className="mt-0">
               <h2 className="text-lg font-semibold mb-2 text-black dark:text-white">Descripción del producto</h2>
               {descItems.length > 0 && (descItems.length > 1 || descItems[0].sub.length > 0 || descItems[0].text !== rawDescripcion.trim()) ? (
                   <ul className="space-y-2">
@@ -951,7 +976,7 @@ export default function ProductDetailPage({ params }) {
       </div>
 
         {/* ── TABS móvil: debajo de info, encima de relacionados ── */}
-        <div className="md:hidden mt-4 flex flex-col gap-0">
+        <div className="md:hidden mt-0 flex flex-col gap-0">
           <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08]">
             {hasCaracteristicas && (
               <button
@@ -969,9 +994,9 @@ export default function ProductDetailPage({ params }) {
           </div>
 
           {activeTab && (
-            <div className="border border-t-0 border-slate-200 dark:border-white/[0.08] rounded-b-xl px-4 py-4 bg-slate-50 dark:bg-white/[0.02]">
+            <div className="border border-t-0 border-slate-200 dark:border-white/[0.08] rounded-b-xl px-4 py-2 bg-slate-50 dark:bg-white/[0.02]">
               {activeTab === "caracteristicas" && hasCaracteristicas && (
-                <ul className="space-y-3">
+                <ul className="space-y-1">
                   {caracteristicasArray.map((c, idx) => (
                     <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
                       <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
@@ -988,7 +1013,7 @@ export default function ProductDetailPage({ params }) {
         {/* ── FIN TABS móvil ───────────────────────────────────── */}
 
       {/* Productos relacionados */}
-      <div className="max-w-7xl mx-auto w-full px-1 sm:px-3 pb-10 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto w-full px-1 sm:px-3 pb-4 pt-0 overflow-x-hidden">
         <RelatedProductsCarousel productos={relacionados} title="Productos relacionados" />
       </div>
     </div>

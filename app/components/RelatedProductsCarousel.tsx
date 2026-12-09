@@ -102,7 +102,7 @@ export default function RelatedProductsCarousel({
 
   return (
     <div className={hasCarousel ? "w-full" : "w-auto"}>
-      <h2 className="text-xl font-bold mb-4 mt-10 text-slate-800 dark:text-white px-3 sm:px-6">
+      <h2 className="text-2xl font-black mb-0 mt-0 text-slate-800 dark:text-white px-3 sm:px-6">
         {title}
       </h2>
 
@@ -172,7 +172,7 @@ export default function RelatedProductsCarousel({
 
           {/* Dots indicadores */}
           {hasCarousel && productosLimitados.length > 1 && (
-            <div className="flex justify-center gap-2 mt-6">
+            <div className="flex justify-center gap-2 mt-2">
               {Array.from({ length: productosLimitados.length }).map((_, i) => (
                 <button
                   key={i}
@@ -196,7 +196,7 @@ export default function RelatedProductsCarousel({
           )}
         </div>
       ) : (
-        <div className="text-slate-400 dark:text-white/30 text-center py-8 px-3">
+        <div className="text-slate-400 dark:text-white/30 text-center py-2 px-3">
           No hay productos relacionados para mostrar.
         </div>
       )}

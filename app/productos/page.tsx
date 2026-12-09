@@ -493,6 +493,37 @@ function ProductosContent() {
   const searchParams = useSearchParams();
   const gridTopRef = useRef<HTMLDivElement>(null);
 
+  /* ---- Optimización de scroll restoration al regresar ---- */
+  useEffect(() => {
+    // Restaurar scroll position cuando se regresa desde product-detail
+    const savedScroll = sessionStorage.getItem("productosScrollPosition");
+    if (savedScroll) {
+      window.scrollTo(0, parseInt(savedScroll, 10));
+      sessionStorage.removeItem("productosScrollPosition");
+    }
+  }, []);
+
+  // Guardar scroll position antes de navegar a product-detail
+  useEffect(() => {
+    const handleBeforeNavigate = () => {
+      sessionStorage.setItem("productosScrollPosition", window.scrollY.toString());
+    };
+
+    // Interceptar clics en enlaces de producto
+    const handleClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      const link = target.closest('a[href*="product-detail"]');
+      if (link) {
+        handleBeforeNavigate();
+      }
+    };
+
+    document.addEventListener("click", handleClick);
+    return () => {
+      document.removeEventListener("click", handleClick);
+    };
+  }, []);
+
   /* ---- Filtros leídos desde la URL (fuente de la verdad) ---- */
   const getParam = (...keys: string[]) => {
     for (const k of keys) {

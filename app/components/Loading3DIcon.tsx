@@ -265,7 +265,7 @@ export function Loading3DIcon() {
             letterSpacing: "0.02em",
           }}
         >
-          Cálido Flowers
+          Cálido Flower
         </span>
 
         <span

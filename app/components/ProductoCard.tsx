@@ -377,7 +377,8 @@ function ProductoCard({
   const goToDetail = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     trackProductClick().catch(console.error);
-    router.push(detailUrl);
+    // No usar router.push aquí porque Link ya maneja la navegación
+    // Solo usar para casos especiales donde se necesita programático
   };
 
   const handleFav = (e: React.MouseEvent) => {
