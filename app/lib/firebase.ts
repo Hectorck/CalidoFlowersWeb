@@ -2,7 +2,12 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 
 import { getAuth } from "firebase/auth";
-import { getFirestore, enableIndexedDbPersistence, CACHE_SIZE_UNLIMITED } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  type Firestore,
+} from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -18,21 +23,26 @@ const firebaseConfig = {
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export { app };
 
-export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const storage = getStorage(app);
-
-// Habilitar persistencia offline para Firestore
-if (typeof window !== "undefined") {
-  enableIndexedDbPersistence(db, {
-    cacheSizeBytes: CACHE_SIZE_UNLIMITED,
-  }).catch((err) => {
-    if (err.code === "failed-precondition") {
-      console.log("[Firebase] Múltiples pestañas abiertas, persistencia no disponible");
-    } else if (err.code === "unimplemented") {
-      console.log("[Firebase] El navegador no soporta IndexedDB");
-    } else {
-      console.error("[Firebase] Error al habilitar persistencia:", err);
-    }
-  });
+/**
+ * Firestore compatible con Safari / iPad:
+ * - Sin persistencia en IndexedDB: en Safari puede bloquearse o tardar muchísimo
+ *   y dejar las consultas (getDocs) colgadas para siempre.
+ * - Caché en memoria: la página ya cachea en sessionStorage, no hace falta más.
+ * - Auto-detección de long-polling: si WebChannel/WebSocket falla
+ *   (Safari, redes con proxy, bloqueadores), cambia solo a long-polling.
+ */
+function createDb(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      localCache: memoryLocalCache(),
+      experimentalAutoDetectLongPolling: true,
+    });
+  } catch {
+    // Ya estaba inicializado (HMR en desarrollo o segunda carga del módulo)
+    return getFirestore(app);
+  }
 }
+
+export const auth = getAuth(app);
+export const db = createDb();
+export const storage = getStorage(app);

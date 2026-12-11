@@ -1,17 +1,32 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
 import { useUser } from "../context/UserContext";
-import { useRouter } from "next/navigation";
 import { useTracking } from "../lib/useAnalytics";
 import { useToast } from "../context/ToastContext";
 import { getCatalogPricing } from "../lib/pricing";
 
-const cardStyles = `
-  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=Barlow:wght@400;500;600;700&display=swap');
+// Misma clave que usa la página /productos para restaurar el scroll al volver
+const SCROLL_KEY = "productosScrollPosition";
 
+// Las fuentes se cargan UNA sola vez con <link> (antes: @import dentro de cada tarjeta)
+const FONTS_ID = "pc-fonts";
+const FONTS_HREF =
+  "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=Barlow:wght@400;500;600;700&display=swap";
+
+function ensureFonts() {
+  if (typeof document === "undefined" || document.getElementById(FONTS_ID)) return;
+  const link = document.createElement("link");
+  link.id = FONTS_ID;
+  link.rel = "stylesheet";
+  link.href = FONTS_HREF;
+  document.head.appendChild(link);
+}
+
+const cardStyles = `
   @keyframes pc-fadeIn {
     from { opacity: 0; transform: translateY(12px); }
     to   { opacity: 1; transform: translateY(0); }
@@ -23,6 +38,11 @@ const cardStyles = `
     width: 100%;
     height: 100%;
     text-decoration: none;
+    animation: pc-fadeIn 0.4s ease both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pc-link { animation: none; }
   }
 
   /* ── card ── */
@@ -37,23 +57,29 @@ const cardStyles = `
     cursor: pointer;
     border: 1px solid var(--border);
     transition: border-color 0.25s, box-shadow 0.25s;
-    /* Optimización para iOS Safari */
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    -webkit-transform: translateZ(0);
-    transform: translateZ(0);
   }
 
-  .pc-card:hover {
-    border-color: var(--color-blush);
-    box-shadow: 0 8px 40px color-mix(in srgb, var(--color-blush) 14%, transparent);
-  }
-
-  /* Desactivar hover en dispositivos táctiles para mejorar rendimiento */
-  @media (hover: none) {
+  /* Hover solo en dispositivos con puntero real (no iPad/móvil) */
+  @media (hover: hover) {
     .pc-card:hover {
-      border-color: var(--border);
-      box-shadow: none;
+      border-color: var(--color-blush);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.08);
+      box-shadow: 0 8px 40px color-mix(in srgb, var(--color-blush) 14%, transparent);
+    }
+
+    .pc-card:hover .pc-img-wrap img {
+      transform: scale(1.06) !important;
+    }
+
+    .pc-card:hover .pc-fav {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .pc-btn-cart:hover:not(:disabled),
+    .pc-btn-eye:hover {
+      background: rgba(42,36,33,0.1);
+      border-color: rgba(42,36,33,0.5);
     }
   }
 
@@ -61,16 +87,18 @@ const cardStyles = `
   .pc-img-wrap {
     position: relative;
     width: 100%;
-    /* aspect-ratio cuadrado en mobile, más alto en desktop */
     aspect-ratio: 1 / 1;
     background: var(--galleryImgBg);
     overflow: hidden;
     flex-shrink: 0;
   }
 
-  @media (min-width: 640px) {
-    .pc-img-wrap {
-      aspect-ratio: 4 / 4;
+  /* Respaldo Safari < 15 (sin aspect-ratio): evita que la imagen fill colapse */
+  @supports not (aspect-ratio: 1 / 1) {
+    .pc-img-wrap::before {
+      content: "";
+      display: block;
+      padding-top: 100%;
     }
   }
 
@@ -78,10 +106,6 @@ const cardStyles = `
     object-fit: contain !important;
     padding: 0% !important;
     transition: transform 0.55s cubic-bezier(0.25,0.46,0.45,0.94) !important;
-  }
-
-  .pc-card:hover .pc-img-wrap img {
-    transform: scale(1.06) !important;
   }
 
   /* ── badge descuento ── */
@@ -103,7 +127,10 @@ const cardStyles = `
   /* ── sin stock overlay ── */
   .pc-no-stock {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 10;
     background: rgba(246,240,232,0.72);
     display: flex;
@@ -124,7 +151,7 @@ const cardStyles = `
     border-radius: 2px;
   }
 
-  /* ── fav btn ── */
+  /* ── fav btn (sin backdrop-filter: es muy costoso en iPad) ── */
   .pc-fav {
     position: absolute;
     top: 10px;
@@ -134,7 +161,7 @@ const cardStyles = `
     height: 30px;
     border-radius: 50%;
     border: none;
-    background: rgba(255,255,255,0.85);
+    background: rgba(255,255,255,0.92);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -142,7 +169,6 @@ const cardStyles = `
     opacity: 0;
     transform: scale(0.85);
     transition: opacity 0.2s, transform 0.2s, background 0.2s;
-    backdrop-filter: blur(4px);
   }
 
   .pc-fav.is-fav {
@@ -152,12 +178,15 @@ const cardStyles = `
     color: var(--color-ink);
   }
 
-  .pc-card:hover .pc-fav {
-    opacity: 1;
-    transform: scale(1);
+  /* En táctiles el favorito siempre visible (no hay hover) */
+  @media (hover: none) {
+    .pc-fav {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 
-  /* ── barra info inferior — estilo imagen: negro total ── */
+  /* ── barra info inferior ── */
   .pc-info {
     background: var(--color-blush);
     color: var(--color-ink);
@@ -174,7 +203,7 @@ const cardStyles = `
     }
   }
 
-  /* nombre — cursiva serif como en la imagen */
+  /* nombre — cursiva serif */
   .pc-name {
     font-family: 'Cormorant Garamond', serif;
     font-style: italic;
@@ -192,14 +221,12 @@ const cardStyles = `
     text-decoration-color: rgba(42,36,33,0.35);
     min-height: 2.6em;
     max-height: 2.6em;
-    align-items: flex-start;
+    margin: 0;
   }
 
   @media (min-width: 640px) {
     .pc-name {
       font-size: 15px;
-      min-height: 2.6em;
-      max-height: 2.6em;
     }
   }
 
@@ -240,7 +267,7 @@ const cardStyles = `
     opacity: 0.6;
   }
 
-  /* ── botones acción — mini row en fondo negro ── */
+  /* ── botones acción ── */
   .pc-actions {
     display: flex;
     gap: 6px;
@@ -267,11 +294,6 @@ const cardStyles = `
     transition: background 0.2s, border-color 0.2s;
   }
 
-  .pc-btn-cart:hover:not(:disabled) {
-    background: rgba(42,36,33,0.1);
-    border-color: rgba(42,36,33,0.5);
-  }
-
   .pc-btn-cart:disabled {
     opacity: 0.3;
     cursor: not-allowed;
@@ -296,11 +318,6 @@ const cardStyles = `
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s;
   }
-
-  .pc-btn-eye:hover {
-    background: rgba(42,36,33,0.1);
-    border-color: rgba(42,36,33,0.5);
-  }
 `;
 
 function ProductoCard({
@@ -324,8 +341,7 @@ function ProductoCard({
   index?: number;
   isCompact?: boolean;
 } = {}): React.JSX.Element | null {
-  if (!producto || !producto.id) return null;
-
+  // ── Todos los hooks SIEMPRE antes de cualquier return (reglas de hooks) ──
   const {
     isLogged,
     isAdmin,
@@ -337,48 +353,64 @@ function ProductoCard({
     removeCarrito,
   } = useUser();
   const router = useRouter();
+  const pathname = usePathname();
   const { trackProductClick } = useTracking();
   const { showToast } = useToast();
+  const [imgFailed, setImgFailed] = useState(false);
 
-  const isFav = favoritos?.some((p) => p.id === producto.id);
-  const inCart = carrito?.some((p) => p.id === producto.id);
+  useEffect(() => {
+    ensureFonts();
+  }, []);
 
-  const hasVariations =
-    producto?.hasVariations || producto?.isCamiseta || false;
+  if (!producto || !producto.id) return null;
+
+  const isFav = favoritos?.some((p: any) => p.id === producto.id);
+  const inCart = carrito?.some((p: any) => p.id === producto.id);
+
+  const hasVariations = producto?.hasVariations || producto?.isCamiseta || false;
   const variationAttributeIds = producto?.variationAttributeIds || [];
   const stockVariants = producto?.stockVariants || [];
 
   // Las variaciones fijas no tienen stock propio: si no hay variantes con
   // stock (stockVariants vacío) se usa el stock general del producto.
-  const totalStock = stockVariants.length > 0
-    ? stockVariants.reduce((sum: number, v: any) => sum + (v?.cantidad || 0), 0) || 0
-    : (producto?.stock ?? 0);
+  const totalStock =
+    stockVariants.length > 0
+      ? stockVariants.reduce((sum: number, v: any) => sum + (v?.cantidad || 0), 0) || 0
+      : producto?.stock ?? 0;
   const sinStock = totalStock === 0;
 
   const { basePrice, discount, hasDiscount, fakeOldPrice, finalPrice } =
     getCatalogPricing(producto);
 
-  const getDetailUrl = () => {
-    let detailUrl = `/product-detail?id=${producto.id}`;
+  // usePathname funciona igual en servidor y cliente (evita error de hidratación)
+  const inAdmin = Boolean(pathname?.startsWith("/admin")) || Boolean(isAdmin);
+  const detailUrl = `${inAdmin ? "/admin" : ""}/product-detail?id=${producto.id}`;
+
+  const imageSrc = imgFailed ? "/logoME.png" : producto.imagenes?.[0] || "/no-image.png";
+
+  const saveScroll = () => {
     try {
-      if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
-        detailUrl = `/admin/product-detail?id=${producto.id}`;
-      } else {
-        if (isAdmin) detailUrl = `/admin/product-detail?id=${producto.id}`;
+      if (pathname?.startsWith("/productos")) {
+        window.sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
       }
     } catch {
-      if (isAdmin) detailUrl = `/admin/product-detail?id=${producto.id}`;
+      /* Safari privado: se ignora */
     }
-    return detailUrl;
   };
 
-  const detailUrl = getDetailUrl();
+  const track = () => {
+    try {
+      Promise.resolve(trackProductClick?.()).catch(console.error);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
-  const goToDetail = (e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    trackProductClick().catch(console.error);
-    // No usar router.push aquí porque Link ya maneja la navegación
-    // Solo usar para casos especiales donde se necesita programático
+  // IMPORTANTE: no se hace stopPropagation aquí. Si se detiene, el <Link> no
+  // navega del lado del cliente y el navegador recarga toda la página.
+  const handleCardClick = () => {
+    saveScroll();
+    track();
   };
 
   const handleFav = (e: React.MouseEvent) => {
@@ -394,6 +426,7 @@ function ProductoCard({
 
     if (hasVariations && variationAttributeIds.length > 0) {
       showToast("Selecciona las opciones en el detalle del producto", "info");
+      saveScroll();
       router.push(detailUrl);
       return;
     }
@@ -424,46 +457,45 @@ function ProductoCard({
     }
   };
 
+  const handleEye = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (onEye) {
+      onEye(producto);
+      return;
+    }
+    // Antes solo registraba el clic y no navegaba (preventDefault anulaba el Link)
+    saveScroll();
+    track();
+    router.push(detailUrl);
+  };
+
   return (
     <>
       <style>{cardStyles}</style>
       <Link
         href={detailUrl}
+        prefetch={false} // evita decenas de prefetch simultáneos (pesado en iPad)
         className="pc-link"
-        style={{
-          animation: "pc-fadeIn 0.4s ease forwards",
-          animationDelay: `${index * 80}ms`,
-        }}
+        style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
       >
-        <div className="pc-card" onClick={onClick || goToDetail}>
+        <div className="pc-card" onClick={onClick || handleCardClick}>
           {/* ── IMAGEN ── */}
           <div className="pc-img-wrap">
             <Image
-              src={producto.imagenes?.[0] || "/no-image.png"}
-              alt={producto.nombre}
+              src={imageSrc}
+              alt={producto.nombre || "Producto"}
               fill
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
               className="object-contain"
-              style={{
-                opacity: 1,
-                transition: "opacity 0.4s ease",
-              }}
-              onError={(e) => {
-                const image = e.currentTarget as HTMLImageElement;
-                image.style.opacity = "1";
-                if (image.dataset.fallbackApplied !== "true") {
-                  image.dataset.fallbackApplied = "true";
-                  image.src = "/logoME.png";
-                }
-              }}
               priority={index < 4}
-              loading={index < 4 ? "eager" : "lazy"}
+              onError={() => {
+                if (!imgFailed) setImgFailed(true);
+              }}
             />
 
             {/* Badge descuento */}
-            {hasDiscount && (
-              <div className="pc-badge-discount">-{discount}%</div>
-            )}
+            {hasDiscount && <div className="pc-badge-discount">-{discount}%</div>}
 
             {/* Sin stock */}
             {sinStock && (
@@ -475,9 +507,11 @@ function ProductoCard({
             {/* Favorito */}
             {isLogged && (
               <button
+                type="button"
                 onClick={handleFav}
                 className={`pc-fav${isFav ? " is-fav" : ""}`}
                 title={isFav ? "Quitar de favoritos" : "Añadir a favoritos"}
+                aria-label={isFav ? "Quitar de favoritos" : "Añadir a favoritos"}
               >
                 <span className="material-icons-round" style={{ fontSize: 15 }}>
                   {isFav ? "favorite" : "favorite_border"}
@@ -486,19 +520,16 @@ function ProductoCard({
             )}
           </div>
 
-          {/* ── INFO BARRA NEGRA ── */}
+          {/* ── INFO ── */}
           <div className="pc-info">
             <p className="pc-name">{producto.nombre}</p>
 
             <div className="pc-prices">
               {hasDiscount && (
-                <span className="pc-price-old">
-                  ${fakeOldPrice?.toFixed(2)}
-                </span>
+                <span className="pc-price-old">${fakeOldPrice?.toFixed(2)}</span>
               )}
               <span className="pc-price-final">
-                ${finalPrice.toFixed(2)}{" "}
-                <span className="pc-price-currency">USD</span>
+                ${finalPrice.toFixed(2)} <span className="pc-price-currency">USD</span>
               </span>
             </div>
 
@@ -506,11 +537,8 @@ function ProductoCard({
               <div className="pc-actions">
                 {showCart && (
                   <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (!sinStock) handleCart(e);
-                    }}
+                    type="button"
+                    onClick={handleCart}
                     disabled={sinStock}
                     className={`pc-btn-cart${inCart ? " in-cart" : ""}`}
                   >
@@ -522,13 +550,11 @@ function ProductoCard({
                 )}
                 {showEye && (
                   <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onEye ? onEye(producto) : goToDetail(e);
-                    }}
+                    type="button"
+                    onClick={handleEye}
                     className="pc-btn-eye"
                     title="Ver detalle"
+                    aria-label="Ver detalle"
                   >
                     <span className="material-icons-round" style={{ fontSize: 15 }}>
                       visibility

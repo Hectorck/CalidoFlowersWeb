@@ -57,13 +57,45 @@ const K_CATS = "prod:categorias";
 const K_TIPOS = "prod:tipos";
 const K_BODEGAS = "prod:bodegas";
 const K_PRODS = "prod:productos";
+const K_SCROLL = "productosScrollPosition";
 const TTL_META = 10 * 60_000;
 const TTL_PRODS = 2 * 60_000;
-const FETCH_TIMEOUT = 15_000;
+const FETCH_TIMEOUT = 12_000; // por intento
+const FETCH_ATTEMPTS = 2; // 1 intento + 1 reintento
+const META_TIMEOUT = 8_000; // Firestore (categorías, tipos, colecciones)
+const MAX_CACHE_CHARS = 1_500_000; // evita bloquear Safari con JSON gigantes
+
+/**
+ * sessionStorage seguro: en Safari (iPad/iPhone) puede lanzar excepciones
+ * (modo privado, bloqueo de cookies, cuota). Nunca debe tumbar la página.
+ */
+const store = {
+  get(key: string): string | null {
+    try {
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch {
+      /* cuota llena o storage bloqueado: se ignora */
+    }
+  },
+  remove(key: string) {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      /* se ignora */
+    }
+  },
+};
 
 function readCache<T>(key: string, ttl: number): T | null {
   try {
-    const raw = sessionStorage.getItem(key);
+    const raw = store.get(key);
     if (!raw) return null;
     const { t, d } = JSON.parse(raw);
     if (typeof t !== "number" || Date.now() - t > ttl) return null;
@@ -75,10 +107,29 @@ function readCache<T>(key: string, ttl: number): T | null {
 
 function writeCache(key: string, data: unknown) {
   try {
-    sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d: data }));
+    const json = JSON.stringify({ t: Date.now(), d: data });
+    if (json.length > MAX_CACHE_CHARS) return;
+    store.set(key, json);
   } catch {
-    /* cuota llena o modo privado: se ignora */
+    /* se ignora */
   }
+}
+
+/** Evita que una promesa (p. ej. Firestore en Safari) se quede colgada para siempre */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = window.setTimeout(() => reject(new Error(`${label}: timeout`)), ms);
+    promise.then(
+      (v) => {
+        window.clearTimeout(id);
+        resolve(v);
+      },
+      (e) => {
+        window.clearTimeout(id);
+        reject(e);
+      }
+    );
+  });
 }
 
 const norm = (s: unknown) =>
@@ -319,7 +370,7 @@ const ColeccionSelector = React.memo(function ColeccionSelector({
 
   // Lleva el foco al diálogo (accesibilidad / teclado)
   useEffect(() => {
-    closeRef.current?.focus();
+    closeRef.current?.focus({ preventScroll: true });
   }, []);
 
   return (
@@ -406,7 +457,8 @@ const ColeccionSelector = React.memo(function ColeccionSelector({
               </p>
             </div>
           ) : (
-            <div className="max-h-[50dvh] space-y-3 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
+            // vh como respaldo para Safari < 15.4; dvh cuando el navegador lo soporta
+            <div className="max-h-[50vh] space-y-3 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin] supports-[height:100dvh]:max-h-[50dvh]">
               {bodegas.map((b, i) => {
                 const active = b.id === selectedId;
                 return (
@@ -493,35 +545,15 @@ function ProductosContent() {
   const searchParams = useSearchParams();
   const gridTopRef = useRef<HTMLDivElement>(null);
 
-  /* ---- Optimización de scroll restoration al regresar ---- */
+  /* ---- Guardar scroll antes de navegar a product-detail ---- */
   useEffect(() => {
-    // Restaurar scroll position cuando se regresa desde product-detail
-    const savedScroll = sessionStorage.getItem("productosScrollPosition");
-    if (savedScroll) {
-      window.scrollTo(0, parseInt(savedScroll, 10));
-      sessionStorage.removeItem("productosScrollPosition");
-    }
-  }, []);
-
-  // Guardar scroll position antes de navegar a product-detail
-  useEffect(() => {
-    const handleBeforeNavigate = () => {
-      sessionStorage.setItem("productosScrollPosition", window.scrollY.toString());
-    };
-
-    // Interceptar clics en enlaces de producto
     const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      const link = target.closest('a[href*="product-detail"]');
-      if (link) {
-        handleBeforeNavigate();
-      }
+      const target = e.target as HTMLElement | null;
+      const link = target?.closest?.('a[href*="product-detail"]');
+      if (link) store.set(K_SCROLL, String(window.scrollY));
     };
-
     document.addEventListener("click", handleClick);
-    return () => {
-      document.removeEventListener("click", handleClick);
-    };
+    return () => document.removeEventListener("click", handleClick);
   }, []);
 
   /* ---- Filtros leídos desde la URL (fuente de la verdad) ---- */
@@ -558,6 +590,18 @@ function ProductosContent() {
   const [productsPerPage, setProductsPerPage] = useState(10);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectorOpen, setSelectorOpen] = useState(false);
+
+  /* ---- Restaurar scroll al volver (cuando ya hay productos pintados) ---- */
+  const scrollRestored = useRef(false);
+  useEffect(() => {
+    if (loading || scrollRestored.current) return;
+    scrollRestored.current = true;
+    const saved = store.get(K_SCROLL);
+    if (!saved) return;
+    store.remove(K_SCROLL);
+    const y = parseInt(saved, 10);
+    if (!Number.isNaN(y)) requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [loading]);
 
   /* ---- Datos derivados ---- */
   const bodegasDestacadas = useMemo(
@@ -706,7 +750,7 @@ function ProductosContent() {
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   useModalBehavior(sheetOpen, closeSheet);
 
-  /* ---- Carga de datos: categorías, tipos y colecciones (en paralelo e independientes) ---- */
+  /* ---- Carga de datos: categorías, tipos y colecciones (en paralelo, con timeout) ---- */
   useEffect(() => {
     let cancelled = false;
 
@@ -716,7 +760,7 @@ function ProductosContent() {
       setCategorias(cachedCats);
       setCategoriasLoading(false);
     } else {
-      getDocs(query(collection(db, "categorias")))
+      withTimeout(getDocs(query(collection(db, "categorias"))), META_TIMEOUT, "categorias")
         .then((snapshot) => {
           if (cancelled) return;
           const list = sortCategoriasByOrder(mapCategorySnapshot(snapshot.docs));
@@ -734,7 +778,7 @@ function ProductosContent() {
     if (cachedTipos) {
       setTiposFlores(cachedTipos);
     } else {
-      obtenerTiposFlores()
+      withTimeout(obtenerTiposFlores(), META_TIMEOUT, "tipos")
         .then((tipos) => {
           if (cancelled) return;
           const names = Array.from(
@@ -752,7 +796,7 @@ function ProductosContent() {
       setBodegas(cachedBodegas);
       setBodegasLoading(false);
     } else {
-      obtenerBodegas()
+      withTimeout(obtenerBodegas(), META_TIMEOUT, "bodegas")
         .then((list) => {
           if (cancelled) return;
           setBodegas(list);
@@ -769,11 +813,11 @@ function ProductosContent() {
     };
   }, []);
 
-  /* ---- Carga de productos: muestra caché al instante y revalida en segundo plano ---- */
+  /* ---- Carga de productos: caché al instante, revalida en segundo plano, con reintento ---- */
   useEffect(() => {
     let cancelled = false;
-    let timedOut = false;
-    const controller = new AbortController();
+    let current: AbortController | null = null;
+    const hasAbort = typeof AbortController !== "undefined";
 
     const cached = readCache<Producto[]>(K_PRODS, TTL_PRODS);
     if (cached) {
@@ -784,27 +828,39 @@ function ProductosContent() {
     }
     setLoadError(false);
 
-    const timeoutId = window.setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, FETCH_TIMEOUT);
-
-    fetch("/api/catalog/products", { signal: controller.signal })
-      .then(async (response) => {
+    const attempt = async (n: number): Promise<Producto[]> => {
+      const controller = hasAbort ? new AbortController() : null;
+      current = controller;
+      const timer = window.setTimeout(() => controller?.abort(), FETCH_TIMEOUT);
+      try {
+        const response = await fetch(
+          "/api/catalog/products",
+          controller ? { signal: controller.signal } : undefined
+        );
         if (!response.ok) throw new Error(`Catalog API: ${response.status}`);
-        return (await response.json()) as { products?: Producto[] };
-      })
-      .then((payload) => {
-        if (cancelled) return;
-        const all = Array.isArray(payload.products)
+        const payload = (await response.json()) as { products?: Producto[] };
+        return Array.isArray(payload.products)
           ? payload.products.filter(productoTieneStockDisponible)
           : [];
+      } catch (error) {
+        window.clearTimeout(timer);
+        if (cancelled || n >= FETCH_ATTEMPTS) throw error;
+        await new Promise((r) => window.setTimeout(r, 700 * n));
+        if (cancelled) throw error;
+        return attempt(n + 1);
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    attempt(1)
+      .then((all) => {
+        if (cancelled) return;
         setProductos(all);
         writeCache(K_PRODS, all);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        if ((error as { name?: string })?.name === "AbortError" && !timedOut) return;
         console.error("Error cargando productos:", error);
         if (!cached) {
           setProductos([]);
@@ -812,14 +868,12 @@ function ProductosContent() {
         }
       })
       .finally(() => {
-        window.clearTimeout(timeoutId);
         if (!cancelled) setLoading(false);
       });
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timeoutId);
-      controller.abort();
+      current?.abort();
     };
   }, [reloadKey]);
 
@@ -844,9 +898,11 @@ function ProductosContent() {
     };
     apply();
     window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("orientationchange", onResize, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
     };
   }, []);
 
@@ -1145,7 +1201,7 @@ function ProductosContent() {
   /* ───────────────────────── Render ───────────────────────── */
   return (
     <div
-      className="flex min-h-[100dvh] flex-col"
+      className="flex min-h-screen flex-col"
       style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
     >
       {/* Modal de colecciones: aparece de entrada sobre el catálogo difuminado */}
@@ -1226,6 +1282,7 @@ function ProductosContent() {
                 type="search"
                 enterKeyHint="search"
                 autoComplete="off"
+                autoCorrect="off"
                 placeholder="Buscar productos..."
                 aria-label="Buscar productos"
                 value={searchInput}
@@ -1265,7 +1322,7 @@ function ProductosContent() {
               Filtros
               {activeCount > 0 && (
                 <span
-                  className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
+                  className="ml-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold"
                   style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
                 >
                   {activeCount}
@@ -1533,28 +1590,7 @@ function ProductosContent() {
 
         {/* ───── Resultados ───── */}
         {loading ? (
-          <div className={GRID_CLS} aria-busy="true">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={i}
-                className="animate-pulse overflow-hidden rounded-xl"
-                style={{ background: "var(--card)" }}
-              >
-                <div
-                  className="aspect-square w-full"
-                  style={{ background: "var(--color-cream-dark)" }}
-                />
-                <div className="flex flex-col gap-2 p-3 sm:p-4">
-                  <div className="h-4 w-3/4 rounded" style={{ background: BORDER }} />
-                  <div className="h-4 w-1/2 rounded" style={{ background: BORDER }} />
-                  <div
-                    className="mt-1 h-6 w-1/3 rounded"
-                    style={{ background: "var(--color-butter)" }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <ProductsSkeleton />
         ) : loadError && productos.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
             <div
@@ -1676,7 +1712,7 @@ function ProductosContent() {
                       type="button"
                       aria-current={currentPage === n ? "page" : undefined}
                       aria-label={`Página ${n}`}
-                      className="h-10 min-w-10 rounded-lg border px-3 text-sm font-medium transition-all"
+                      className="h-10 min-w-[40px] rounded-lg border px-3 text-sm font-medium transition-all"
                       style={{
                         background: currentPage === n ? "var(--color-blush)" : "var(--card)",
                         borderColor: currentPage === n ? "var(--color-blush)" : BORDER,
@@ -1725,7 +1761,7 @@ function ProductosContent() {
           />
 
           <div
-            className="relative flex max-h-[88dvh] w-full flex-col rounded-t-3xl animate-in slide-in-from-bottom duration-300 motion-reduce:animate-none"
+            className="relative flex max-h-[85vh] w-full flex-col rounded-t-3xl animate-in slide-in-from-bottom duration-300 motion-reduce:animate-none supports-[height:100dvh]:max-h-[88dvh]"
             style={{ background: "var(--color-cream)" }}
           >
             {/* Manija + título */}
@@ -1909,10 +1945,47 @@ function ProductosContent() {
   );
 }
 
-export default function ProductosPage() {
-  // useSearchParams necesita Suspense en el App Router para que el build no falle
+/** Esqueleto de la grilla (se reutiliza en la carga de productos y en el fallback de Suspense) */
+function ProductsSkeleton() {
   return (
-    <Suspense fallback={null}>
+    <div className={GRID_CLS} aria-busy="true">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div
+          key={i}
+          className="animate-pulse overflow-hidden rounded-xl"
+          style={{ background: "var(--card)" }}
+        >
+          <div
+            className="aspect-square w-full"
+            style={{ background: "var(--color-cream-dark)" }}
+          />
+          <div className="flex flex-col gap-2 p-3 sm:p-4">
+            <div className="h-4 w-3/4 rounded" style={{ background: BORDER }} />
+            <div className="h-4 w-1/2 rounded" style={{ background: BORDER }} />
+            <div className="mt-1 h-6 w-1/3 rounded" style={{ background: "var(--color-butter)" }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ProductosPage() {
+  // useSearchParams necesita Suspense en el App Router para que el build no falle.
+  // El fallback muestra el esqueleto en vez de una pantalla en blanco.
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="min-h-screen"
+          style={{ background: "var(--color-cream)", color: "var(--color-ink)" }}
+        >
+          <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
+            <ProductsSkeleton />
+          </div>
+        </div>
+      }
+    >
       <ProductosContent />
     </Suspense>
   );
