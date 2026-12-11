@@ -1,31 +1,270 @@
 "use client";
 
-import { obtenerProductoPorId, obtenerProductosPorCategoria, obtenerProductosPorSubcategoria, obtenerProductosPorSubsubcategoria, type MultiPrecio, type VariacionFijaPrecioMap } from "../lib/productos-db";
+import {
+  obtenerProductoPorId,
+  obtenerProductosPorCategoria,
+  obtenerProductosPorSubcategoria,
+  obtenerProductosPorSubsubcategoria,
+  type MultiPrecio,
+} from "../lib/productos-db";
 import { obtenerAtributos } from "../lib/atributos-db";
-import { Loading3DIcon } from "../components/Loading3DIcon";
-import ProductoCard from "../components/ProductoCard";
-import RelatedProductsCarousel from "../components/RelatedProductsCarousel";
 import VariationsManager from "../components/VariationsManager";
 import VariationSelector from "../components/VariationSelector";
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useUser } from "../context/UserContext";
 import { useToast } from "../context/ToastContext";
 import { useSearchParams } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
 import BottomBarPublic from "../components/BottomBarPublic";
 import dynamic from "next/dynamic";
 import { getCartItemKey } from "../context/userLocalStorage";
 import { getCatalogPricing } from "../lib/pricing";
 
+// Carga diferida: el contenido bajo el pliegue no debe retrasar el primer render
 const Markdown = dynamic(() => import("../components/Markdown"), { ssr: false });
+const RelatedProductsCarousel = dynamic(
+  () => import("../components/RelatedProductsCarousel"),
+  { ssr: false }
+);
 
-export default function ProductDetailPage({ params }) {
-  const [relacionados, setRelacionados] = useState([]);
-  const [producto, setProducto] = useState(null);
+/* ───────────────────────── Helpers: caché, timeouts ───────────────────────── */
+
+const K_PRODS = "prod:productos"; // misma clave que usa /productos
+const K_ATTRS = "detail:atributos";
+const LIST_CACHE_MAX_AGE = 10 * 60_000;
+const ATTRS_TTL = 10 * 60_000;
+const PRODUCT_TIMEOUT = 10_000;
+const RELATED_TIMEOUT = 8_000;
+const ATTRS_TIMEOUT = 8_000;
+
+// Productos ya visitados en esta sesión: volver atrás o reabrir es instantáneo
+const productMemCache = new Map<string, any>();
+
+const store = {
+  get(key: string): string | null {
+    try {
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch {
+      /* Safari privado / cuota: se ignora */
+    }
+  },
+};
+
+function readCache<T>(key: string, maxAge: number): T | null {
+  try {
+    const raw = store.get(key);
+    if (!raw) return null;
+    const { t, d } = JSON.parse(raw);
+    if (typeof t !== "number" || Date.now() - t > maxAge) return null;
+    return d as T;
+  } catch {
+    return null;
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = window.setTimeout(() => reject(new Error(`${label}: timeout`)), ms);
+    promise.then(
+      (v) => {
+        window.clearTimeout(id);
+        resolve(v);
+      },
+      (e) => {
+        window.clearTimeout(id);
+        reject(e);
+      }
+    );
+  });
+}
+
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+/** Lista de productos que ya cargó la página /productos (si existe en sessionStorage) */
+function readListCache(): any[] {
+  const d = readCache<any[]>(K_PRODS, LIST_CACHE_MAX_AGE);
+  return Array.isArray(d) ? d : [];
+}
+
+function readProductFromListCache(id: string): any | null {
+  return readListCache().find((p) => String(p?.id) === String(id)) || null;
+}
+
+/** Relacionados calculados en memoria desde la lista ya cargada (sin consultas a Firestore) */
+function relatedFromCache(prod: any): any[] {
+  const list = readListCache().filter((p) => String(p?.id) !== String(prod.id));
+  if (list.length === 0) return [];
+  const same = (a: any, b: any) => a != null && b != null && String(a) === String(b);
+  const levels: Array<(p: any) => boolean> = [];
+  if (prod.subsubcategoria) levels.push((p) => same(p.subsubcategoria, prod.subsubcategoria));
+  if (prod.subcategoria) levels.push((p) => same(p.subcategoria, prod.subcategoria));
+  if (prod.categoria) levels.push((p) => same(p.categoria, prod.categoria));
+  for (const match of levels) {
+    const found = list.filter(match).slice(0, 10);
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
+async function fetchProducto(id: string) {
+  let lastErr: unknown;
+  for (let i = 0; i < 2; i++) {
+    try {
+      return await withTimeout(obtenerProductoPorId(id), PRODUCT_TIMEOUT, "producto");
+    } catch (e) {
+      lastErr = e;
+      if (i === 0) await sleep(600);
+    }
+  }
+  throw lastErr;
+}
+
+function normalizeAtributos(attrs: any[]): any[] {
+  return (attrs || []).map((attr) => ({
+    ...attr,
+    valores: (attr.valores || []).map((v: any) => {
+      if (typeof v === "string") return { nombre: v };
+      const normalized: any = { nombre: v.nombre };
+      if (v.precio !== undefined && v.precio !== null) normalized.precio = v.precio;
+      return normalized;
+    }),
+  }));
+}
+
+/** matchMedia compatible con Safari/iPad antiguos (sin addEventListener en MediaQueryList) */
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 768px)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 768px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    if (mq.addEventListener) mq.addEventListener("change", update);
+    else (mq as any).addListener(update);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", update);
+      else (mq as any).removeListener(update);
+    };
+  }, []);
+
+  return isDesktop;
+}
+
+/* ───────────────────────── UI: esqueleto y tabs ───────────────────────── */
+
+function DetailSkeleton() {
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--bg)]" aria-busy="true">
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 py-3">
+        <div className="h-9 w-48 rounded-full animate-pulse bg-[var(--card)]" />
+      </div>
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6">
+        <div className="flex flex-col md:flex-row gap-3 lg:gap-6">
+          <div className="w-full md:w-[44%] flex flex-col gap-2">
+            <div className="aspect-square rounded-2xl animate-pulse bg-[var(--card)] border border-[var(--border)]" />
+            <div className="flex gap-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="w-16 h-16 rounded-xl animate-pulse bg-[var(--card)]" />
+              ))}
+            </div>
+          </div>
+          <div className="flex-1 flex flex-col gap-3">
+            <div className="h-8 w-3/4 rounded animate-pulse bg-[var(--card)]" />
+            <div className="h-4 w-1/4 rounded animate-pulse bg-[var(--card)]" />
+            <div className="h-10 w-1/3 rounded animate-pulse bg-[var(--card)]" />
+            <div className="h-24 w-full rounded-xl animate-pulse bg-[var(--card)]" />
+            <div className="h-12 w-full rounded-xl animate-pulse bg-[var(--card)]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CaracteristicasTabs({
+  variant,
+  items,
+  active,
+  onToggle,
+  format,
+}: {
+  variant: "desktop" | "mobile";
+  items: string[];
+  active: boolean;
+  onToggle: () => void;
+  format: (t: string) => string;
+}) {
+  if (items.length === 0) return null;
+  const isDesktop = variant === "desktop";
+
+  return (
+    <div className={isDesktop ? "flex mt-0 flex-col gap-0 py-18" : "mt-0 flex flex-col gap-0"}>
+      <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08]">
+        <button
+          onClick={onToggle}
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold transition-all ${
+            isDesktop
+              ? active
+                ? "bg-[var(--primary)] text-[var(--primaryForeground)]"
+                : "bg-[var(--card)] text-[var(--text)] hover:bg-[var(--bgSecondary)]"
+              : active
+              ? "bg-black text-white"
+              : "bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          <span className="material-icons-round text-[16px]">list_alt</span>
+          Características
+        </button>
+      </div>
+
+      {active && (
+        <div
+          className={
+            isDesktop
+              ? "border border-t-0 border-[var(--border)] rounded-b-xl px-4 py-2 bg-[var(--bgSecondary)]"
+              : "border border-t-0 border-slate-200 dark:border-white/[0.08] rounded-b-xl px-4 py-2 bg-slate-50 dark:bg-white/[0.02]"
+          }
+        >
+          <ul className="space-y-1">
+            {items.map((c, idx) => (
+              <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
+                <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
+                <div className="flex-1 block">
+                  <Markdown>{format(c)}</Markdown>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── Página ───────────────────────── */
+
+function ProductDetailContent({ params }: { params?: any }) {
+  const [relacionados, setRelacionados] = useState<any[]>([]);
+  const [producto, setProducto] = useState<any>(null);
   const [imgIdx, setImgIdx] = useState(0);
   const [mainImage, setMainImage] = useState<string | null>(null); // Imagen principal (puede ser de variación)
   const [cantidad, setCantidad] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [activeTab, setActiveTab] = useState<"caracteristicas" | null>("caracteristicas");
   const [selectedVariations, setSelectedVariations] = useState<Record<string, string>>({});
   const variationStorageKey = `product_variations_${producto?.id}`;
@@ -34,20 +273,168 @@ export default function ProductDetailPage({ params }) {
   const [atributosData, setAtributosData] = useState<any[]>([]); // Datos completos de atributos con precios
   const [personalizacionValues, setPersonalizacionValues] = useState<Record<string, string>>({});
   const [selectedPrecioId, setSelectedPrecioId] = useState<string>(""); // ID del tipo de precio seleccionado
-  const [lastLoadedId, setLastLoadedId] = useState<string | null>(null); // Para evitar recargas duplicadas
 
   const {
-    isLogged, user, isAdmin,
+    isLogged, isAdmin,
     favoritos, addFavorito, removeFavorito,
     carrito, addCarrito, removeCarrito,
   } = useUser();
 
   const { showToast } = useToast();
-
   const searchParams = useSearchParams();
+  const isDesktop = useIsDesktop();
+
+  const productId: string | null = params?.id || searchParams?.get("id") || null;
 
   const variantAttrValue = (v: any): string =>
     typeof v === "object" && v !== null ? String(v.nombre ?? "") : String(v ?? "");
+
+  /* ---- Carga del producto: caché instantánea + revalidación en segundo plano ---- */
+  useEffect(() => {
+    let cancelled = false;
+
+    // Reinicia el estado de UI al cambiar de producto (el componente se reutiliza)
+    setLoadError(false);
+    setImgIdx(0);
+    setMainImage(null);
+    setCantidad(1);
+    setSelectedVariations({});
+    setSelectedPrecioId("");
+    setPersonalizacionValues({});
+
+    if (!productId) {
+      setProducto(null);
+      setRelacionados([]);
+      setLoading(false);
+      return;
+    }
+
+    const cached = productMemCache.get(productId) || readProductFromListCache(productId);
+    if (cached) {
+      setProducto(cached);
+      setLoading(false);
+    } else {
+      setProducto(null);
+      setLoading(true);
+    }
+
+    (async () => {
+      try {
+        const fresh = await fetchProducto(productId);
+        if (cancelled) return;
+        if (fresh) {
+          productMemCache.set(productId, fresh);
+          setProducto(fresh);
+        } else {
+          productMemCache.delete(productId);
+          setProducto(null);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Error cargando producto:", err);
+        if (!cached) setLoadError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [productId, reloadKey]);
+
+  /* ---- Relacionados: ya NO bloquean la página (antes eran 1-3 consultas en cadena) ---- */
+  useEffect(() => {
+    if (!producto?.id) {
+      setRelacionados([]);
+      return;
+    }
+    let cancelled = false;
+
+    const fromCache = relatedFromCache(producto);
+    if (fromCache.length > 0) {
+      setRelacionados(fromCache);
+      return;
+    }
+
+    setRelacionados([]);
+    (async () => {
+      try {
+        // Las tres consultas en paralelo; se usa la primera con resultados en orden de prioridad
+        const queries: Promise<any[]>[] = [
+          producto.subsubcategoria
+            ? withTimeout(
+                obtenerProductosPorSubsubcategoria(producto.subsubcategoria, producto.id, 10),
+                RELATED_TIMEOUT,
+                "rel-subsub"
+              ).catch(() => [])
+            : Promise.resolve([]),
+          producto.subcategoria
+            ? withTimeout(
+                obtenerProductosPorSubcategoria(producto.subcategoria, producto.id, 10),
+                RELATED_TIMEOUT,
+                "rel-sub"
+              ).catch(() => [])
+            : Promise.resolve([]),
+          producto.categoria
+            ? withTimeout(
+                obtenerProductosPorCategoria(producto.categoria, producto.id, 10),
+                RELATED_TIMEOUT,
+                "rel-cat"
+              ).catch(() => [])
+            : Promise.resolve([]),
+        ];
+        const [bySubsub, bySub, byCat] = await Promise.all(queries);
+        if (cancelled) return;
+        const rel = [bySubsub, bySub, byCat].find((r) => Array.isArray(r) && r.length > 0) || [];
+        setRelacionados(rel);
+      } catch {
+        if (!cancelled) setRelacionados([]);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [producto?.id]);
+
+  /* ---- Atributos (con caché de sesión y timeout) ---- */
+  useEffect(() => {
+    let cancelled = false;
+
+    const apply = (normalized: any[]) => {
+      const mapping: Record<string, string> = {};
+      normalized.forEach((attr: any) => {
+        mapping[attr.id] = attr.nombre;
+      });
+      setAtributos(mapping);
+      setAtributosData(normalized);
+    };
+
+    const cached = readCache<any[]>(K_ATTRS, ATTRS_TTL);
+    if (cached) {
+      apply(cached);
+      return;
+    }
+
+    withTimeout(obtenerAtributos(), ATTRS_TIMEOUT, "atributos")
+      .then((attrs) => {
+        if (cancelled) return;
+        const normalized = normalizeAtributos(attrs);
+        apply(normalized);
+        try {
+          store.set(K_ATTRS, JSON.stringify({ t: Date.now(), d: normalized }));
+        } catch {
+          /* se ignora */
+        }
+      })
+      .catch((err) => console.error("Error cargando atributos:", err));
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Actualizar imagen principal cuando cambia la variación seleccionada
   useEffect(() => {
@@ -67,79 +454,47 @@ export default function ProductDetailPage({ params }) {
     const matchingVariant = producto.stockVariants.find((variant: any) => {
       if (!variant.attributes) return false;
       return variationAttributeIds.every(
-        (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
+        (attrId: string) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
       );
     });
 
-    if (matchingVariant?.imagenIndice !== undefined && matchingVariant.imagenIndice !== null && producto.imagenes?.[matchingVariant.imagenIndice]) {
+    if (
+      matchingVariant?.imagenIndice !== undefined &&
+      matchingVariant.imagenIndice !== null &&
+      producto.imagenes?.[matchingVariant.imagenIndice]
+    ) {
       setMainImage(producto.imagenes[matchingVariant.imagenIndice]);
     } else {
       setMainImage(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedVariations, producto?.stockVariants, producto?.variationAttributeIds, producto?.imagenes]);
 
-  // Cargar atributos disponibles
-  useEffect(() => {
-    obtenerAtributos()
-      .then((attrs) => {
-        const mapping: Record<string, string> = {};
-        // Normalizar valores al nuevo formato
-        const normalized = attrs.map(attr => ({
-          ...attr,
-          valores: (attr.valores || []).map((v: any) => {
-            if (typeof v === 'string') {
-              return { nombre: v };
-            }
-            // Eliminar precio si es undefined
-            const normalized: any = { nombre: v.nombre };
-            if (v.precio !== undefined && v.precio !== null) {
-              normalized.precio = v.precio;
-            }
-            return normalized;
-          })
-        }));
-
-        normalized.forEach((attr: any) => {
-          mapping[attr.id] = attr.nombre;
-        });
-        setAtributos(mapping);
-        setAtributosData(normalized);
-      })
-      .catch((err) => console.error("Error cargando atributos:", err));
-  }, []);
-
-
-
+  // Cargar variaciones guardadas (debe ir ANTES del efecto que guarda)
   useEffect(() => {
     if (!producto?.id) return;
 
     try {
       const saved = localStorage.getItem(variationStorageKey);
-
       if (saved) {
-        const parsed = JSON.parse(saved);
-
-        setSelectedVariations(parsed);
+        setSelectedVariations(JSON.parse(saved));
       }
     } catch (err) {
       console.error("Error cargando variaciones guardadas:", err);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [producto?.id]);
 
-
-
   useEffect(() => {
-  if (!producto?.id) return;
+    if (!producto?.id) return;
 
-  try {
-    localStorage.setItem(
-      variationStorageKey,
-      JSON.stringify(selectedVariations)
-    );
-  } catch (err) {
-    console.error("Error guardando variaciones:", err);
-  }
-}, [selectedVariations, producto?.id]);
+    try {
+      localStorage.setItem(variationStorageKey, JSON.stringify(selectedVariations));
+    } catch (err) {
+      console.error("Error guardando variaciones:", err);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedVariations, producto?.id]);
 
   // Seleccionar por defecto el primer tipo de precio cuando el producto tiene multiprecios
   useEffect(() => {
@@ -148,7 +503,6 @@ export default function ProductDetailPage({ params }) {
       return;
     }
 
-    // Si no hay un precio seleccionado, seleccionar el primero
     if (!selectedPrecioId) {
       setSelectedPrecioId(producto.multiPrecios[0].id);
     }
@@ -161,20 +515,21 @@ export default function ProductDetailPage({ params }) {
     }
 
     const variacionFijaPrecioMap = producto.variacionFijaPrecioMap;
-    const allVariationIds = [...(producto?.variationAttributeIds || []), ...(producto?.fixedVariationAttributeIds || [])];
+    const allIds = [
+      ...(producto?.variationAttributeIds || []),
+      ...(producto?.fixedVariationAttributeIds || []),
+    ];
 
-    // Para cada atributo, verificar si la selección actual sigue siendo válida
     const newSelections = { ...selectedVariations };
     let hasChanges = false;
 
-    allVariationIds.forEach((attrId: string) => {
+    allIds.forEach((attrId: string) => {
       const valorSeleccionado = selectedVariations[attrId];
       if (!valorSeleccionado) return;
 
       const mapKey = `${attrId}:${valorSeleccionado}`;
       const precioTipoId = variacionFijaPrecioMap[mapKey];
 
-      // Si la variación no aplica al tipo de precio seleccionado, limpiarla
       if (precioTipoId && precioTipoId !== "todos" && precioTipoId !== selectedPrecioId) {
         delete newSelections[attrId];
         hasChanges = true;
@@ -185,69 +540,28 @@ export default function ProductDetailPage({ params }) {
       setSelectedVariations(newSelections);
       setCantidad(1);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPrecioId, producto?.variacionFijaPrecioMap, producto?.variationAttributeIds, producto?.fixedVariationAttributeIds]);
 
-
-
-  useEffect(() => {
-    async function fetchProducto() {
-      const id = params?.id || searchParams.get("id");
-      
-      // Evitar recargar si es el mismo producto (problema al regresar en el historial)
-      if (id === lastLoadedId && producto) {
-        return;
-      }
-      
-      setLoading(true);
-      if (!id) { setProducto(null); setRelacionados([]); setLoading(false); return; }
-      
-      // Cargar producto principal
-      const prod = await obtenerProductoPorId(id);
-      setProducto(prod);
-      setLastLoadedId(id); // Guardar el ID cargado
-      
-      // Cargar relacionados después de tener el producto
-      if (prod) {
-        let rel = [];
-        console.log("[RELACIONADOS] subsubcategoria:", prod.subsubcategoria, "subcategoria:", prod.subcategoria, "categoria:", prod.categoria);
-        
-        // Intentar subsubcategoria primero
-        if (prod.subsubcategoria) {
-          rel = await obtenerProductosPorSubsubcategoria(prod.subsubcategoria, prod.id, 10);
-          console.log("[RELACIONADOS] encontrados por subsubcategoria:", rel);
-        }
-        
-        // Fallback a subcategoria si no hay resultados
-        if ((!rel || rel.length === 0) && prod.subcategoria) {
-          rel = await obtenerProductosPorSubcategoria(prod.subcategoria, prod.id, 10);
-          console.log("[RELACIONADOS] encontrados por subcategoria:", rel);
-        }
-        
-        // Fallback a categoria si aún no hay resultados
-        if ((!rel || rel.length === 0) && prod.categoria) {
-          rel = await obtenerProductosPorCategoria(prod.categoria, prod.id, 10);
-          console.log("[RELACIONADOS] encontrados por categoria:", rel);
-        }
-        
-        setRelacionados(rel);
-      } else {
-        setRelacionados([]);
-      }
-      
-      setLoading(false);
-    }
-    fetchProducto();
-    // eslint-disable-next-line
-  }, [params?.id, searchParams]);
-
-
-
-  // ── Loading skeleton ─────────────────────────────────────────────────────
+  // ── Estados de carga / error ─────────────────────────────────────────────
   if (loading) {
+    return <DetailSkeleton />;
+  }
+
+  if (loadError && !producto) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] flex flex-col items-center justify-center mt-2">
-        <Loading3DIcon />
-        <span className="mt-4 text-slate-400 dark:text-white/30 text-sm">Cargando producto...</span>
+      <div className="min-h-screen bg-[var(--bg)] flex flex-col items-center justify-center mt-2 gap-3 px-4 text-center">
+        <span className="material-icons-round text-5xl text-slate-200 dark:text-white/10">wifi_off</span>
+        <p className="text-slate-500 dark:text-white/40 font-medium">No pudimos cargar el producto</p>
+        <p className="text-sm text-slate-400 dark:text-white/30">Revisa tu conexión e inténtalo de nuevo.</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="rounded-full px-5 py-2.5 text-sm font-semibold border transition-all hover:shadow-md active:scale-95"
+          style={{ background: "var(--card)", color: "var(--text)", borderColor: "var(--border)" }}
+        >
+          Reintentar
+        </button>
       </div>
     );
   }
@@ -262,6 +576,9 @@ export default function ProductDetailPage({ params }) {
   }
 
   // ── Derivados ────────────────────────────────────────────────────────────
+  const imagenes: string[] = Array.isArray(producto.imagenes) ? producto.imagenes : [];
+  const mainSrc = mainImage || imagenes[imgIdx] || "/no-image.png";
+
   const hasVariations = producto?.hasVariations || producto?.isCamiseta || false;
   const variationAttributeIds = producto?.variationAttributeIds || [];
   const fixedAttributeIds = producto?.fixedVariationAttributeIds || [];
@@ -270,36 +587,35 @@ export default function ProductDetailPage({ params }) {
   const hasFixedAttrs = fixedAttributeIds.length > 0;
   const hasAnyVariations = hasVariations && (hasStockAttrs || hasFixedAttrs);
   const allVariationIds = [...variationAttributeIds, ...fixedAttributeIds];
+  const allVariationsSelected =
+    allVariationIds.length === 0 || allVariationIds.every((attrId) => selectedVariations[attrId]);
 
   // Calcular maxCantidad basado en currentStock (que es actualizado por VariationsManager)
   // Las variaciones fijas no tienen stock propio: usan el stock general o el de la variante normal
-  const maxCantidad = hasStockAttrs ? currentStock : (producto?.stock || 0);
-  
-  const isFav = favoritos?.some((p) => p.id === producto?.id);
-  
+  const maxCantidad = hasStockAttrs ? currentStock : producto?.stock || 0;
+
+  const isFav = favoritos?.some((p: any) => p.id === producto?.id);
+
   // Generar cartKey basado en variaciones seleccionadas
   const generateCartKey = () => {
     if (!hasAnyVariations) return producto.id;
     if (allVariationIds.length === 0) return producto.id;
+    if (!allVariationsSelected) return null;
 
-    // Verificar que todas las variaciones estén seleccionadas
-    const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
-    if (!allSelected) return null;
-
-    // Generar key con valores de variaciones
-    const values = allVariationIds.map(attrId => selectedVariations[attrId]).join(":");
+    const values = allVariationIds.map((attrId) => selectedVariations[attrId]).join(":");
     return `${producto.id}:${values}`;
   };
-  
+
   const currentCartKey = generateCartKey();
-  const inCart = currentCartKey ? carrito?.some((p) => getCartItemKey(p) === currentCartKey) : false;
-  
+  const inCart = currentCartKey
+    ? carrito?.some((p: any) => getCartItemKey(p) === currentCartKey)
+    : false;
+
   // Detectar si es un producto de ensambles (subcategoría 1775935523162)
   const isEnsamblesProduct = producto.subcategoria === "1775935523162";
   const imageContainerWidthClass = isEnsamblesProduct ? "md:w-[60%]" : "md:w-[44%]";
 
-  // Obtener precio base del producto (sin variaciones)
-  // Si el producto tiene multiprecios, usar el precio del tipo seleccionado
+  // Precio base: si hay multiprecios, el del tipo seleccionado
   const basePrice = (() => {
     if (producto?.multiPrecios && producto.multiPrecios.length > 0 && selectedPrecioId) {
       const selectedPrecio = producto.multiPrecios.find((mp: MultiPrecio) => mp.id === selectedPrecioId);
@@ -310,18 +626,15 @@ export default function ProductDetailPage({ params }) {
     return Number(producto?.precio || 0);
   })();
 
-  // Calcular precio extra de variaciones seleccionadas
+  // Precio extra de variaciones seleccionadas
   const variationPriceExtra = (() => {
     if (!hasAnyVariations) return 0;
     if (allVariationIds.length === 0) return 0;
-
-    // Verificar que todas las variaciones estén seleccionadas
-    const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
-    if (!allSelected) return 0;
+    if (!allVariationsSelected) return 0;
 
     let precioExtra = 0;
 
-    allVariationIds.forEach(attrId => {
+    allVariationIds.forEach((attrId) => {
       const valorSeleccionado = selectedVariations[attrId];
       if (!valorSeleccionado) return;
 
@@ -337,7 +650,6 @@ export default function ProductDetailPage({ params }) {
     return precioExtra;
   })();
 
-  // Calcular precio total (base + extra de variaciones)
   const totalPrice = basePrice + variationPriceExtra;
 
   const { discount, hasDiscount, fakeOldPrice, finalPrice } = getCatalogPricing({
@@ -345,39 +657,21 @@ export default function ProductDetailPage({ params }) {
     precio: totalPrice,
   });
 
-  // Función para encontrar la imagen de la variante seleccionada
-  const getVariationImage = (): string | undefined => {
-    if (!hasStockAttrs || !producto?.stockVariants) return undefined;
-
-    const matchingVariant = producto.stockVariants.find((variant: any) => {
-      if (!variant.attributes) return false;
-      return variationAttributeIds.every(
-        (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
-      );
-    });
-
-    if (matchingVariant?.imagenIndice !== undefined && matchingVariant.imagenIndice !== null && producto.imagenes?.[matchingVariant.imagenIndice]) {
-      return producto.imagenes[matchingVariant.imagenIndice];
-    }
-
-    return undefined;
-  };
+  const needsSelection = hasAnyVariations && allVariationIds.length > 0 && !allVariationsSelected;
 
   const handleAddCart = () => {
     // Validar variaciones si el producto las tiene
-    if (hasAnyVariations && allVariationIds.length > 0) {
-      const allSelected = allVariationIds.every(attrId => selectedVariations[attrId]);
-      if (!allSelected) {
-        showToast("Por favor selecciona todas las opciones", "error");
-        return;
-      }
+    if (hasAnyVariations && allVariationIds.length > 0 && !allVariationsSelected) {
+      showToast("Por favor selecciona todas las opciones", "error");
+      return;
     }
 
     // Validar campos de personalización si el producto es personalizado
-    if ((producto as any)?.personalizado && (producto as any)?.camposPersonalizacion) {
-      const camposPersonalizacion = (producto as any).camposPersonalizacion;
-      const camposRequeridos = camposPersonalizacion.filter((campo: any) => campo.requerido !== false);
-      const camposFaltantes = camposRequeridos.filter((campo: any) => !personalizacionValues[campo.id] || personalizacionValues[campo.id].trim() === "");
+    if (producto?.personalizado && producto?.camposPersonalizacion) {
+      const camposRequeridos = producto.camposPersonalizacion.filter((campo: any) => campo.requerido !== false);
+      const camposFaltantes = camposRequeridos.filter(
+        (campo: any) => !personalizacionValues[campo.id] || personalizacionValues[campo.id].trim() === ""
+      );
 
       if (camposFaltantes.length > 0) {
         showToast("Por favor completa los campos requeridos de personalización", "error");
@@ -389,12 +683,14 @@ export default function ProductDetailPage({ params }) {
       removeCarrito(currentCartKey);
       showToast("Eliminado del carrito", "info");
     } else if (currentCartKey) {
-      const matchingVariant = hasStockAttrs && producto?.stockVariants?.find((variant: any) => {
-        if (!variant.attributes) return false;
-        return variationAttributeIds.every(
-          (attrId) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
-        );
-      });
+      const matchingVariant =
+        hasStockAttrs &&
+        producto?.stockVariants?.find((variant: any) => {
+          if (!variant.attributes) return false;
+          return variationAttributeIds.every(
+            (attrId: string) => variantAttrValue(variant.attributes[attrId]) === selectedVariations[attrId]
+          );
+        });
 
       const cartItem = {
         ...producto,
@@ -403,12 +699,16 @@ export default function ProductDetailPage({ params }) {
         precioVariaciones: variationPriceExtra,
         precioUnitario: finalPrice,
         stock: maxCantidad,
-        ...(hasAnyVariations && { selectedVariations, variationAttributeIds, fixedVariationAttributeIds: hasFixedAttrs ? fixedAttributeIds : undefined }),
-        ...(producto as any)?.personalizado && { personalizacionValues },
+        ...(hasAnyVariations && {
+          selectedVariations,
+          variationAttributeIds,
+          fixedVariationAttributeIds: hasFixedAttrs ? fixedAttributeIds : undefined,
+        }),
+        ...(producto?.personalizado && { personalizacionValues }),
         ...(matchingVariant?.imagenIndice !== undefined && { imagenIndiceVariacion: matchingVariant.imagenIndice }),
         ...(selectedPrecioId && {
           selectedPrecioId,
-          selectedPrecioNombre: producto.multiPrecios?.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre
+          selectedPrecioNombre: producto.multiPrecios?.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre,
         }),
         cartKey: currentCartKey,
       };
@@ -416,6 +716,7 @@ export default function ProductDetailPage({ params }) {
       showToast(`${producto.nombre} añadido al carrito`, "success");
     }
   };
+
   const handleFav = () => {
     isFav ? removeFavorito(producto.id) : addFavorito(producto);
   };
@@ -443,35 +744,24 @@ export default function ProductDetailPage({ params }) {
     return items;
   };
 
-  const descItems = parseDesc((producto as any).descripcion || "");
-  const rawDescripcion = (producto as any).descripcion || "";
+  const rawDescripcion: string = producto.descripcion || "";
+  const descItems = parseDesc(rawDescripcion);
 
-  // Función para convertir texto entre comillas dobles a negrita
+  // Convierte texto entre comillas dobles a negrita (markdown)
   const formatWithBoldQuotes = (text: string) => {
     if (!text) return "";
-    // Reemplaza "texto" por **texto** (formato markdown)
-    return text.replace(/"([^"]+)"/g, '**$1**');
+    return text.replace(/"([^"]+)"/g, "**$1**");
   };
 
-  // Convertir características a array si es string con saltos de línea
-  const caracteristicasArray = (() => {
+  // Características como array (si viene como string, una por línea)
+  const caracteristicasArray: string[] = (() => {
     if (!producto.caracteristicas) return [];
-
-    // Si es array, usar tal cual
-    if (Array.isArray(producto.caracteristicas)) {
-      return producto.caracteristicas;
-    }
-
-    // Si es string, dividir por saltos de línea
-    if (typeof producto.caracteristicas === 'string') {
+    if (Array.isArray(producto.caracteristicas)) return producto.caracteristicas;
+    if (typeof producto.caracteristicas === "string") {
       const text = producto.caracteristicas.trim();
       if (!text) return [];
-
-      // Dividir por saltos de línea (\n, \r\n, o \r)
-      const lines = text.split(/\r?\n|\r/).filter(c => c.trim());
-      return lines;
+      return text.split(/\r?\n|\r/).filter((c: string) => c.trim());
     }
-
     return [];
   })();
 
@@ -481,9 +771,11 @@ export default function ProductDetailPage({ params }) {
     setActiveTab((prev) => (prev === tab ? null : tab));
   };
 
+  const addCartDisabled = maxCantidad === 0 || needsSelection;
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors">
-      <BottomBarPublic/>
+      <BottomBarPublic />
 
       {/* Botón "Mira más productos" */}
       <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 py-3">
@@ -493,7 +785,7 @@ export default function ProductDetailPage({ params }) {
           style={{
             background: "var(--card)",
             color: "var(--text)",
-            border: "1px solid var(--border)"
+            border: "1px solid var(--border)",
           }}
         >
           <span className="material-icons-round text-[18px]">arrow_back</span>
@@ -507,108 +799,81 @@ export default function ProductDetailPage({ params }) {
           {/* ══ GALERÍA + TABS ══════════════════════════════════════ */}
           <div className={`w-full ${imageContainerWidthClass} flex flex-col gap-1`}>
 
-            {/* Imagen principal */}
+            {/* Imagen principal (next/image: optimizada, responsive y con prioridad) */}
             <div className="relative aspect-square rounded-2xl overflow-hidden bg-[var(--card)] border border-[var(--border)]">
               {hasDiscount && (
                 <span className="absolute top-3 left-3 z-10 bg-[var(--secondary)] text-[var(--secondaryForeground)] text-xs font-bold px-2 py-0.5 rounded-full">
                   -{discount}%
                 </span>
               )}
-              <img
-                src={mainImage || producto.imagenes[imgIdx]}
-                alt={producto.nombre}
-                className="w-full h-full object-contain p-5"
+              <Image
+                src={mainSrc}
+                alt={producto.nombre || "Producto"}
+                fill
+                priority
+                sizes="(max-width: 768px) 100vw, 50vw"
+                className="object-contain p-5"
               />
-              {!mainImage && producto.imagenes.length > 1 && imgIdx > 0 && (
+              {!mainImage && imagenes.length > 1 && imgIdx > 0 && (
                 <button
                   onClick={() => setImgIdx(imgIdx - 1)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
+                  aria-label="Imagen anterior"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
                 >
                   <span className="material-icons-round text-slate-600 dark:text-white/70 text-lg">chevron_left</span>
                 </button>
               )}
-              {!mainImage && producto.imagenes.length > 1 && imgIdx < producto.imagenes.length - 1 && (
+              {!mainImage && imagenes.length > 1 && imgIdx < imagenes.length - 1 && (
                 <button
                   onClick={() => setImgIdx(imgIdx + 1)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
+                  aria-label="Imagen siguiente"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-[var(--card)] border border-[var(--border)] shadow flex items-center justify-center hover:scale-105 transition-transform"
                 >
                   <span className="material-icons-round text-slate-600 dark:text-white/70 text-lg">chevron_right</span>
                 </button>
               )}
             </div>
 
-            {/* Miniaturas */}
-            {(producto.imagenes.length > 1 || mainImage) && (
+            {/* Miniaturas (pequeñas y diferidas; antes cargaban cada foto a tamaño completo) */}
+            {(imagenes.length > 1 || mainImage) && (
               <div className="flex gap-2 overflow-x-auto pb-0.5">
                 {mainImage && (
                   <button
                     onClick={() => {}}
-                    className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] border-slate-400 dark:border-white/30 scale-105`}
+                    className="relative flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] border-slate-400 dark:border-white/30 scale-105"
                   >
-                    <img src={mainImage} alt="Variación" className="w-full h-full object-contain p-1.5" />
+                    <Image src={mainImage} alt="Variación" fill sizes="64px" className="object-contain p-1.5" />
                   </button>
                 )}
-                {producto.imagenes.map((img, idx) => (
+                {imagenes.map((img, idx) => (
                   <button
                     key={idx}
                     onClick={() => {
                       setImgIdx(idx);
                       setMainImage(null);
                     }}
-                    className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] ${
+                    className={`relative flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all bg-[var(--bgSecondary)] ${
                       !mainImage && imgIdx === idx
                         ? "border-slate-400 dark:border-white/30 scale-105"
                         : "border-transparent opacity-50 hover:opacity-80"
                     }`}
                   >
-                    <img src={img} alt="" className="w-full h-full object-contain p-1.5" />
+                    <Image src={img} alt="" fill sizes="64px" loading="lazy" className="object-contain p-1.5" />
                   </button>
                 ))}
               </div>
             )}
 
-            {/* ── TABS: Características — solo desktop ───── */}
-            <div className="hidden md:flex mt-0 flex-col gap-0 py-18">
-              {/* Botones tab */}
-              <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08]">
-                {hasCaracteristicas && (
-                  <button
-                    onClick={() => handleTabToggle("caracteristicas")}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold transition-all ${
-                      activeTab === "caracteristicas"
-                            ? "bg-[var(--primary)] text-[var(--primaryForeground)]"
-                            : "bg-[var(--card)] text-[var(--text)] hover:bg-[var(--bgSecondary)]"
-                    }`}
-                  >
-                    <span className="material-icons-round text-[16px]">list_alt</span>
-                    Características
-                  </button>
-                )}
-              </div>
-
-              {/* Panel de contenido del tab activo */}
-              {activeTab && (
-                <div className="border border-t-0 border-[var(--border)] rounded-b-xl px-4 py-2 bg-[var(--bgSecondary)]">
-
-                  {/* Panel: Características */}
-                  {activeTab === "caracteristicas" && hasCaracteristicas && (
-                    <ul className="space-y-1">
-                      {caracteristicasArray.map((c, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
-                          <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
-                          <div className="flex-1 block">
-                            <Markdown>{formatWithBoldQuotes(c)}</Markdown>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                </div>
-              )}
-            </div>
-            {/* ── FIN TABS ─────────────────────────────────────────── */}
-
+            {/* ── TABS: Características — solo desktop (se renderiza una sola vez) ───── */}
+            {isDesktop && (
+              <CaracteristicasTabs
+                variant="desktop"
+                items={caracteristicasArray}
+                active={activeTab === "caracteristicas"}
+                onToggle={() => handleTabToggle("caracteristicas")}
+                format={formatWithBoldQuotes}
+              />
+            )}
           </div>
 
           {/* ══ INFO ════════════════════════════════════════════════ */}
@@ -649,14 +914,16 @@ export default function ProductDetailPage({ params }) {
             {/* Stock */}
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-400 dark:text-white/30 font-medium">Disponibilidad:</span>
-              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId])
-                  ? "bg-blue-50 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400"
-                  : maxCantidad > 0
-                  ? "bg-green-50 dark:bg-green-400/10 text-green-700 dark:text-green-400"
-                  : "bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400"
-              }`}>
-                {hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId])
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                  needsSelection
+                    ? "bg-blue-50 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400"
+                    : maxCantidad > 0
+                    ? "bg-green-50 dark:bg-green-400/10 text-green-700 dark:text-green-400"
+                    : "bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400"
+                }`}
+              >
+                {needsSelection
                   ? "Selecciona opciones para ver stock"
                   : maxCantidad > 0
                   ? `${maxCantidad} en stock`
@@ -670,8 +937,12 @@ export default function ProductDetailPage({ params }) {
                 <VariationSelector
                   label="Tipo de precio"
                   options={producto.multiPrecios.map((mp: MultiPrecio) => mp.nombre)}
-                  selectedValue={selectedPrecioId ? producto.multiPrecios.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre || "" : ""}
-                  onSelect={(value) => {
+                  selectedValue={
+                    selectedPrecioId
+                      ? producto.multiPrecios.find((mp: MultiPrecio) => mp.id === selectedPrecioId)?.nombre || ""
+                      : ""
+                  }
+                  onSelect={(value: string) => {
                     const selectedPrecio = producto.multiPrecios.find((mp: MultiPrecio) => mp.nombre === value);
                     if (selectedPrecio) {
                       setSelectedPrecioId(selectedPrecio.id);
@@ -690,20 +961,12 @@ export default function ProductDetailPage({ params }) {
                 attributeNames={atributos}
                 attributesData={atributosData}
                 selectedVariations={selectedVariations}
-                onVariationChange={(attrId, value) => {
-                  setSelectedVariations(prev => {
-                    const updated = {
-                      ...prev,
-                      [attrId]: value
-                    };
-
-                    return updated;
-                  });
-
+                onVariationChange={(attrId: string, value: string) => {
+                  setSelectedVariations((prev) => ({ ...prev, [attrId]: value }));
                   setCantidad(1);
                 }}
                 onStockChange={setCurrentStock}
-                variacionFijaPrecioMap={(producto as any)?.variacionFijaPrecioMap || {}}
+                variacionFijaPrecioMap={producto?.variacionFijaPrecioMap || {}}
                 selectedPrecioId={selectedPrecioId}
                 multiPrecios={producto?.multiPrecios || []}
               />
@@ -712,9 +975,9 @@ export default function ProductDetailPage({ params }) {
             {/* Selectores de variaciones fijas (debajo de las normales, sin stock propio) */}
             {hasFixedAttrs && (
               <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
-                {fixedAttributeIds.map((attrId) => {
+                {fixedAttributeIds.map((attrId: string) => {
                   const attr = atributosData.find((a: any) => a.id === attrId);
-                  const variacionFijaPrecioMap = (producto as any)?.variacionFijaPrecioMap || {};
+                  const variacionFijaPrecioMap = producto?.variacionFijaPrecioMap || {};
 
                   // Filtrar opciones según el tipo de precio seleccionado
                   const options = (attr?.valores || [])
@@ -723,23 +986,18 @@ export default function ProductDetailPage({ params }) {
                       const mapKey = `${attrId}:${valorNombre}`;
                       const precioTipoId = variacionFijaPrecioMap[mapKey];
 
-                      // Si hay multiprecios y hay un tipo seleccionado, filtrar
                       if (producto?.multiPrecios && producto.multiPrecios.length > 0 && selectedPrecioId) {
-                        // Si el valor está configurado en el mapa
                         if (precioTipoId) {
-                          // Mostrar solo si es "todos" o coincide con el tipo seleccionado
                           if (precioTipoId !== "todos" && precioTipoId !== selectedPrecioId) {
                             return null;
                           }
                         }
-                        // Si NO está configurado en el mapa, mostrar para todos (comportamiento por defecto)
                       }
 
                       return valorNombre;
                     })
                     .filter((opt: any) => opt !== null);
 
-                  // Si no hay opciones después del filtrado, no mostrar el selector
                   if (options.length === 0) {
                     return null;
                   }
@@ -750,7 +1008,7 @@ export default function ProductDetailPage({ params }) {
                       label={attr?.nombre || attrId}
                       options={options}
                       selectedValue={selectedVariations[attrId] || ""}
-                      onSelect={(value) => {
+                      onSelect={(value: string) => {
                         setSelectedVariations((prev) => ({ ...prev, [attrId]: value }));
                         setCantidad(1);
                       }}
@@ -767,9 +1025,11 @@ export default function ProductDetailPage({ params }) {
                   <div className="text-sm md:text-base text-slate-600 dark:text-white/50 space-y-1.5">
                     <div className="flex justify-between gap-2">
                       <span>Precio base:</span>
-                      <span className="font-semibold">{basePrice === 0 ? "Consulte el precio" : `$${basePrice.toFixed(2)}`}</span>
+                      <span className="font-semibold">
+                        {basePrice === 0 ? "Consulte el precio" : `$${basePrice.toFixed(2)}`}
+                      </span>
                     </div>
-                    {allVariationIds.map(attrId => {
+                    {allVariationIds.map((attrId) => {
                       const valorSeleccionado = selectedVariations[attrId];
                       if (!valorSeleccionado) return null;
 
@@ -815,14 +1075,14 @@ export default function ProductDetailPage({ params }) {
             )}
 
             {/* Campos de personalización */}
-            {(producto as any)?.personalizado && (producto as any)?.camposPersonalizacion && (producto as any).camposPersonalizacion.length > 0 && (
+            {producto?.personalizado && producto?.camposPersonalizacion && producto.camposPersonalizacion.length > 0 && (
               <div className="mt-6 rounded-xl border p-4" style={{ borderColor: "var(--border)", background: "var(--bgSecondary)" }}>
                 <h3 className="text-sm font-semibold mb-3 flex items-center gap-2" style={{ color: "#92400e" }}>
                   <span className="material-icons-round text-base">auto_awesome</span>
                   Personalización
                 </h3>
                 <div className="space-y-3">
-                  {(producto as any).camposPersonalizacion.map((campo: any) => (
+                  {producto.camposPersonalizacion.map((campo: any) => (
                     <div key={campo.id}>
                       <label className="block text-xs font-medium mb-1" style={{ color: "var(--text)" }}>
                         {campo.nombre}
@@ -832,26 +1092,27 @@ export default function ProductDetailPage({ params }) {
                         <input
                           type="text"
                           value={personalizacionValues[campo.id] || ""}
-                          onChange={(e) => setPersonalizacionValues(prev => ({ ...prev, [campo.id]: e.target.value }))}
+                          onChange={(e) => setPersonalizacionValues((prev) => ({ ...prev, [campo.id]: e.target.value }))}
                           placeholder={`Ingresa ${campo.nombre.toLowerCase()}`}
-                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
+                          className="w-full rounded-lg border px-3 py-2 text-base sm:text-sm outline-none focus:ring-2"
                           style={{ borderColor: "var(--border)", background: "var(--background)", color: "var(--text)" }}
                         />
                       ) : campo.tipo === "numero" ? (
                         <input
                           type="number"
+                          inputMode="decimal"
                           value={personalizacionValues[campo.id] || ""}
-                          onChange={(e) => setPersonalizacionValues(prev => ({ ...prev, [campo.id]: e.target.value }))}
+                          onChange={(e) => setPersonalizacionValues((prev) => ({ ...prev, [campo.id]: e.target.value }))}
                           placeholder={`Ingresa ${campo.nombre.toLowerCase()}`}
-                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
+                          className="w-full rounded-lg border px-3 py-2 text-base sm:text-sm outline-none focus:ring-2"
                           style={{ borderColor: "var(--border)", background: "var(--background)", color: "var(--text)" }}
                         />
                       ) : campo.tipo === "fecha" ? (
                         <input
                           type="date"
                           value={personalizacionValues[campo.id] || ""}
-                          onChange={(e) => setPersonalizacionValues(prev => ({ ...prev, [campo.id]: e.target.value }))}
-                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2"
+                          onChange={(e) => setPersonalizacionValues((prev) => ({ ...prev, [campo.id]: e.target.value }))}
+                          className="w-full rounded-lg border px-3 py-2 text-base sm:text-sm outline-none focus:ring-2"
                           style={{ borderColor: "var(--border)", background: "var(--background)", color: "var(--text)" }}
                         />
                       ) : null}
@@ -868,6 +1129,7 @@ export default function ProductDetailPage({ params }) {
                 <div className="flex items-center bg-[var(--bgSecondary)] rounded-xl p-1 gap-1">
                   <button
                     onClick={() => setCantidad((v) => Math.max(1, v - 1))}
+                    aria-label="Disminuir cantidad"
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-white/60 hover:bg-white dark:hover:bg-white/10 font-bold text-lg transition-colors"
                   >−</button>
                   <span className="w-9 text-center text-sm font-semibold text-slate-800 dark:text-white">
@@ -875,6 +1137,7 @@ export default function ProductDetailPage({ params }) {
                   </span>
                   <button
                     onClick={() => setCantidad((v) => Math.min(maxCantidad, v + 1))}
+                    aria-label="Aumentar cantidad"
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-white/60 hover:bg-white dark:hover:bg-white/10 font-bold text-lg transition-colors"
                   >+</button>
                 </div>
@@ -885,13 +1148,13 @@ export default function ProductDetailPage({ params }) {
             <div className="flex gap-2">
               <button
                 onClick={handleAddCart}
-                disabled={maxCantidad === 0 || (hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId]))}
+                disabled={addCartDisabled}
                 className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold border transition-all ${
-                  maxCantidad === 0 || (hasAnyVariations && allVariationIds.length > 0 && !allVariationIds.every(attrId => selectedVariations[attrId]))
+                  addCartDisabled
                     ? "bg-white text-slate-300 border-slate-200 cursor-not-allowed opacity-50 shadow-none"
                     : inCart
-                      ? "bg-[var(--card)] text-[var(--text)] border-[var(--primary)] hover:border-[var(--primaryHover)] hover:shadow-md"
-                      : "bg-[var(--card)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md"
+                    ? "bg-[var(--card)] text-[var(--text)] border-[var(--primary)] hover:border-[var(--primaryHover)] hover:shadow-md"
+                    : "bg-[var(--card)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)] hover:shadow-md"
                 }`}
               >
                 <span className="material-icons-round text-[18px]">
@@ -909,6 +1172,7 @@ export default function ProductDetailPage({ params }) {
                       : "bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] hover:shadow-sm"
                   }`}
                   title={isFav ? "Quitar de favoritos" : "Agregar a favoritos"}
+                  aria-label={isFav ? "Quitar de favoritos" : "Agregar a favoritos"}
                 >
                   <span className="material-icons-round text-xl">
                     {isFav ? "favorite" : "favorite_border"}
@@ -919,9 +1183,10 @@ export default function ProductDetailPage({ params }) {
 
             {/* Descripción debajo de Añadir al carrito */}
             {rawDescripcion.trim() && (
-            <div className="mt-0">
-              <h2 className="text-lg font-semibold mb-2 text-black dark:text-white">Descripción del producto</h2>
-              {descItems.length > 0 && (descItems.length > 1 || descItems[0].sub.length > 0 || descItems[0].text !== rawDescripcion.trim()) ? (
+              <div className="mt-0">
+                <h2 className="text-lg font-semibold mb-2 text-black dark:text-white">Descripción del producto</h2>
+                {descItems.length > 0 &&
+                (descItems.length > 1 || descItems[0].sub.length > 0 || descItems[0].text !== rawDescripcion.trim()) ? (
                   <ul className="space-y-2">
                     {descItems.map((item, idx) => (
                       <li key={idx} className="flex gap-2 text-sm text-black/80 dark:text-white/80 leading-relaxed">
@@ -942,80 +1207,40 @@ export default function ProductDetailPage({ params }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-black/80 dark:text-white/80 leading-relaxed whitespace-pre-line">{rawDescripcion}</p>
-              )}
-            </div>
-            )}
-
-            {/* Descripción */}
-            {descItems.length > 0 && (
-              <ul className="space-y-2">
-                <h1 className="text-black bg-text-white">Descripción:</h1>
-                {descItems.map((item, idx) => (
-                  <li key={idx} className="flex gap-2 text-sm text-black/80 dark:text-white/80 leading-relaxed">
-                    <span className="text-slate-300 dark:text-white/20 flex-shrink-0 mt-0.5">›</span>
-                    <span>
-                      {item.text}
-                      {item.sub.length > 0 && (
-                        <ul className="mt-1 space-y-0.5 ml-3">
-                          {item.sub.map((s, j) => (
-                            <li key={j} className="flex gap-1.5 text-slate-400 dark:text-white/35">
-                              <span className="flex-shrink-0">–</span>{s}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                  <p className="text-sm text-black/80 dark:text-white/80 leading-relaxed whitespace-pre-line">
+                    {rawDescripcion}
+                  </p>
+                )}
+              </div>
             )}
           </div>
-
         </div>
       </div>
 
-        {/* ── TABS móvil: debajo de info, encima de relacionados ── */}
-        <div className="md:hidden mt-0 flex flex-col gap-0">
-          <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/[0.08]">
-            {hasCaracteristicas && (
-              <button
-                onClick={() => handleTabToggle("caracteristicas")}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold transition-all ${
-                  activeTab === "caracteristicas"
-                    ? "bg-black text-white"
-                    : "bg-white text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                <span className="material-icons-round text-[16px]">list_alt</span>
-                Características
-              </button>
-            )}
-          </div>
-
-          {activeTab && (
-            <div className="border border-t-0 border-slate-200 dark:border-white/[0.08] rounded-b-xl px-4 py-2 bg-slate-50 dark:bg-white/[0.02]">
-              {activeTab === "caracteristicas" && hasCaracteristicas && (
-                <ul className="space-y-1">
-                  {caracteristicasArray.map((c, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-sm text-black/80 dark:text-white/80">
-                      <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-white/20 mt-2 flex-shrink-0" />
-                      <div className="flex-1 block">
-                        <Markdown>{formatWithBoldQuotes(c)}</Markdown>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-        {/* ── FIN TABS móvil ───────────────────────────────────── */}
+      {/* ── TABS móvil: debajo de info, encima de relacionados (se renderiza una sola vez) ── */}
+      {!isDesktop && (
+        <CaracteristicasTabs
+          variant="mobile"
+          items={caracteristicasArray}
+          active={activeTab === "caracteristicas"}
+          onToggle={() => handleTabToggle("caracteristicas")}
+          format={formatWithBoldQuotes}
+        />
+      )}
 
       {/* Productos relacionados */}
       <div className="max-w-7xl mx-auto w-full px-1 sm:px-3 pb-4 pt-0 overflow-x-hidden">
         <RelatedProductsCarousel productos={relacionados} title="Productos relacionados" />
       </div>
     </div>
+  );
+}
+
+export default function ProductDetailPage(props: { params?: any }) {
+  // useSearchParams requiere Suspense en el App Router
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <ProductDetailContent {...props} />
+    </Suspense>
   );
 }
