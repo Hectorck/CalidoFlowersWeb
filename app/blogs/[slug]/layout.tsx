@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getPublishedBlogs } from "../../lib/blogs-db";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflowers.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
 
 // ISR: Revalidar cada hora (3600 segundos)
 export const revalidate = 3600;

@@ -5,7 +5,7 @@ import { obtenerCategorias } from "../lib/categorias-db";
 import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 import ProductsByCategoryClient from "./ProductsByCategoryClient";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflowers.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
 
 export const metadata: Metadata = {
   title: "Productos por categoría",

@@ -1,34 +1,14 @@
 # Robots.txt para Calido Flower
-# Optimizado para Google, Bing y otros crawlers
 
 User-agent: *
-Allow: /
-Allow: /productos
-Allow: /blogs
-Allow: /product-detail
-Allow: /products-by-category
-
-# Evitar que crawleen admin y APIs
-Disallow: /admin/
 Disallow: /api/
-Disallow: /login/
-Disallow: /auth/
-
-# Firebase y archivos internos
 Disallow: /__firebase
-Disallow: /.well-known/
 
-# Rate limiting para bots agresivos
+# Crawler-delay para bots de SEO agresivos (Google lo ignora)
 User-agent: MJ12bot
 Crawl-delay: 10
 
 User-agent: AhrefsBot
 Crawl-delay: 10
 
-# Sitemap
-Sitemap: https://calidoflowers.com/sitemap.xml
-
-# Permitir Googlebot acceso prioritario
-User-agent: Googlebot
-Allow: /
-Crawl-delay: 0
+Sitemap: https://calidoflower.com/sitemap.xml

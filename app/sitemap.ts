@@ -10,7 +10,7 @@ try {
   console.log('Firebase Admin init (sitemap):', error);
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://calidoflowers.com';
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://calidoflower.com';
 
 // Regenerar cada hora para incluir productos/blogs nuevos sin redesplegar
 export const revalidate = 3600;

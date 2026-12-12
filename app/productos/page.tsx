@@ -6,7 +6,7 @@ import { obtenerBodegas } from "../lib/bodegas-db";
 import { obtenerTiposFlores } from "../lib/tipos-flores-db";
 import ProductosClient from "./ProductosClient";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflowers.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
 
 export const metadata: Metadata = {
   title: "Productos",

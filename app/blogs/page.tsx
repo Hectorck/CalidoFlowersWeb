@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getPublishedBlogs } from "../lib/blogs-db";
 import BlogsClient from "./BlogsClient";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflowers.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
 
 // ISR: la lista se regenera cada hora
 export const revalidate = 3600;

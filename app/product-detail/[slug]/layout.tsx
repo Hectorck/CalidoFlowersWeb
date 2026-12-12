@@ -4,7 +4,7 @@ import { obtenerProductos, productoTieneStockDisponible } from "../../lib/produc
 import { db } from "../../lib/firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflowers.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
 
 // ISR: Revalidar cada hora (3600 segundos)
 export const revalidate = 3600;

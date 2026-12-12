@@ -1,26 +1,24 @@
-"use client";
-import Sidebar from "../components/Sidebar";
-import BottomBar from "../components/BottomBar";
-import { useEffect, useState } from "react";
-import { getCurrentUser } from "../lib/firebase-auth";
+import type { Metadata } from "next";
+import AdminLayoutClient from "./AdminLayoutClient";
 
-export default function HomeLayout({ children }) {
-  const [role, setRole] = useState("admin");
-  useEffect(() => {
-    getCurrentUser().then((user) => {
-      if (user?.role === "admin") setRole("admin");
-      else setRole("admin");
-    });
-  }, []);
-  return (
-    
-    <div className="flex">
+// El panel de administración no debe indexarse en Google.
+// Importante: NO bloquear /admin/ en robots.txt — Googlebot necesita
+// poder rastrear la página para ver este meta noindex.
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+    googleBot: {
+      index: false,
+      follow: false,
+    },
+  },
+};
 
-      <Sidebar role={role} />
-      <main className="flex-1 min-w-0 overflow-x-hidden">
-        {children}
-      </main>
-      <BottomBar role={role} />
-    </div>
-  );
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <AdminLayoutClient>{children}</AdminLayoutClient>;
 }
