@@ -58,7 +58,7 @@ export async function crearBodegaDefault(): Promise<void> {
     const existeDefault = bodegas.some(b => b.id === "technothings");
     
     if (!existeDefault) {
-      await crearBodega("Technothings", 24);
+      await crearBodega("Marca Estilo", 24);
     }
   } catch (error) {
     console.error("Error al crear bodega default:", error);

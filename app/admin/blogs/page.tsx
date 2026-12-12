@@ -60,7 +60,10 @@ export default function AdminBlogsPage() {
                   Blog destacado
                 </h2>
                 <article
-                  onClick={() => router.push(`/admin/blogs/${featured.id}`)}
+                  onClick={() => {
+                    const slug = featured.slug || featured.id;
+                    router.push(`/admin/blogs/${slug}`);
+                  }}
                   className="rounded-2xl border border-amber-300 dark:border-amber-600 bg-white dark:bg-slate-900 p-5 shadow-sm cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition"
                 >
                   <div className="flex items-center justify-between mb-1">
@@ -92,7 +95,10 @@ export default function AdminBlogsPage() {
                   {others.map((b) => (
                     <article
                       key={b.id}
-                      onClick={() => router.push(`/admin/blogs/${b.id}`)}
+                      onClick={() => {
+                        const slug = b.slug || b.id;
+                        router.push(`/admin/blogs/${slug}`);
+                      }}
                       className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm flex flex-col cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition"
                     >
                       <h3 className="text-sm font-semibold mb-1">{b.title}</h3>

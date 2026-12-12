@@ -1,29 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { redirectIfLoggedIn } from "../../lib/firebase-auth";
-import { getBlogById } from "../../lib/blogs-db";
+import { getBlogBySlugOrId } from "../../lib/blogs-db";
 import type { Blog } from "../../lib/blog-types";
 import BlogPreview from "../BlogPreview";
 
-export default function BlogDetailPage() {
-  const router = useRouter();
-  const params = useParams<{ id: string }>();
-  const [blog, setBlog] = useState<Blog | null>(null);
-  const [loading, setLoading] = useState(true);
+export default function BlogDetailClient({
+  initialBlog = null,
+  slug,
+}: {
+  initialBlog?: Blog | null;
+  slug: string;
+}) {
+  const [blog, setBlog] = useState<Blog | null>(initialBlog);
+  const [loading, setLoading] = useState(!initialBlog);
 
-
+  // Revalidación en segundo plano: el servidor ya entregó el contenido,
+  // aquí solo se refresca por si hubo cambios desde el ISR.
   useEffect(() => {
+    let cancelled = false;
     async function load() {
-      if (!params?.id) return;
-      setLoading(true);
-      const data = await getBlogById(params.id as string);
+      if (!slug) return;
+      const data = await getBlogBySlugOrId(slug);
+      if (cancelled) return;
       setBlog(data);
       setLoading(false);
     }
-    load();
-  }, [params?.id]);
+    if (!initialBlog) {
+      setLoading(true);
+      load();
+    } else {
+      // Con datos del servidor: revalidar sin mostrar skeleton
+      load();
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
 
   return (
     <div

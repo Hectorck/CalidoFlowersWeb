@@ -427,8 +427,8 @@ export const Navbar = () => {
                         </div>
                       ) : suggestions.length > 0 ? (
                         suggestions.map((prod) => {
-                          let href = `/product-detail?id=${prod.id}`;
-                          if (isAdmin) href = `/admin/product-detail?id=${prod.id}`;
+                          let href = `/product-detail/${prod.slug || prod.id}`;
+                          if (isAdmin) href = `/admin/product-detail/${prod.slug || prod.id}`;
                           return (
                             <a
                               key={prod.id}
@@ -736,8 +736,8 @@ export const Navbar = () => {
                       </div>
                     ) : suggestions.length > 0 ? (
                       suggestions.map((prod) => {
-                        let href = `/product-detail?id=${prod.id}`;
-                        if (isAdmin) href = `/admin/product-detail?id=${prod.id}`;
+                        let href = `/product-detail/${prod.slug || prod.id}`;
+                        if (isAdmin) href = `/admin/product-detail/${prod.slug || prod.id}`;
                         return (
                           <a
                             key={prod.id}

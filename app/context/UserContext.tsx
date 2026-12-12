@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { getInitialFavorites, getInitialCart, saveFavorites, saveCart, mergeGuestCartIntoUser, getCartItemKey } from "./userLocalStorage";
 import { auth } from "../lib/firebase";
 import { onIdTokenChanged, getIdToken, getIdTokenResult } from "firebase/auth";
@@ -251,9 +252,20 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const isCliente = false;
   const isAdmin = user?.role === "admin";
   const loading = !cartReady || userLoading;
+  const pathname = usePathname();
+  // Rutas públicas indexables: renderizar el contenido aunque auth/carrito
+  // sigan cargando, para que Google reciba el HTML real (SSR).
+  const isPublicSeoRoute =
+    !!pathname &&
+    (pathname === "/" ||
+      pathname.startsWith("/product-detail/") ||
+      pathname === "/blogs" ||
+      pathname.startsWith("/blogs/") ||
+      pathname === "/productos" ||
+      pathname.startsWith("/productos/") ||
+      pathname === "/products-by-category");
 
-
-  if (loading) {
+  if (loading && !isPublicSeoRoute) {
     return (
       <div style={{width: '100vw', height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
         <Loading3DIcon />

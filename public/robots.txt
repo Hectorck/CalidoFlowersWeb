@@ -1,16 +1,14 @@
-# Robots.txt para Marca Estilo
+# Robots.txt para Calido Flower
 # Optimizado para Google, Bing y otros crawlers
 
 User-agent: *
 Allow: /
 Allow: /productos
 Allow: /blogs
+Allow: /product-detail
 Allow: /products-by-category
-Allow: /home/product-detail
-Allow: /home/cart
-Allow: /account/*
 
-# Evitar que crawleen admin
+# Evitar que crawleen admin y APIs
 Disallow: /admin/
 Disallow: /api/
 Disallow: /login/
@@ -28,14 +26,9 @@ User-agent: AhrefsBot
 Crawl-delay: 10
 
 # Sitemap
-Sitemap: https://marcaestilo.com/sitemap.xml
-Sitemap: https://marcaestilo.com/sitemap/productos
-Sitemap: https://marcaestilo.com/sitemap/blogs
+Sitemap: https://calidoflowers.com/sitemap.xml
 
 # Permitir Googlebot acceso prioritario
 User-agent: Googlebot
 Allow: /
 Crawl-delay: 0
-
-# Sitio web en Google Search Console
-# Verifica tu sitio en Google Search Console para mejor indexación

@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+    
+    // Admin collection
+    match /admin/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    
+    // Bodegas
+    match /bodegas/{bodegaId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Users
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Productos - permitir actualización de slug
+    match /productos/{productId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || 
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slug']);
+    }
+
+    // Tipos de flores
+    match /tipos-flores/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Atributos
+    match /atributos/{atributoId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Marcas
+    match /marcas/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
+    // Categorías
+    match /categorias/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
+    // Landing page
+    match /landingPage/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
+    // Blogs - permitir actualización de slug
+    match /blogs/{blogId} {
+      allow read: if resource.data.status == "published" || isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || 
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slug']);
+    }
+    
+    // Órdenes
+    match /ordenes/{orderId} {
+      allow create: if true;
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Cuentas bancarias
+    match /cuentas-bancarias/{cuentaId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reviews
+    match /product_reviews/{reviewId} {
+      allow create: if true;
+      allow update, delete: if isAdmin();
+      allow read: if resource.data.approved == true || isAdmin();
+    }
+    
+    // Analytics
+    match /analytics/{docId} {
+      allow read: if isAdmin();
+      allow create: if true;
+      allow update: if true;
+    }
+
+    // Metadata de órdenes
+    match /ordenes_meta/{docId} {
+      allow read, write: if true;
+    }
+  }
+}

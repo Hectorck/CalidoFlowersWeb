@@ -23,6 +23,7 @@ type EditableBlog = Partial<Blog> & { id?: string };
 function createEmptyBlog(): EditableBlog {
 	return {
 		title: "",
+		slug: "",
 		description: "",
 		blocks: [],
 		status: "draft",
@@ -292,6 +293,7 @@ export default function AdminEditBlogsPage() {
 		const payload: EditableBlog = {
 			id: editingBlog.id,
 			title: editingBlog.title || "",
+			slug: editingBlog.slug || "",
 			description: editingBlog.description || "",
 			blocks: (editingBlog.blocks as BlogBlock[]) || [],
 			status: statusOverride || (editingBlog.status as any) || "draft",
@@ -502,6 +504,22 @@ export default function AdminEditBlogsPage() {
 											className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm min-h-[60px]"
 											placeholder="Resumen breve del contenido del blog."
 										/>
+									</div>
+
+									<div>
+										<label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+											Slug (URL del blog, se genera automáticamente desde el título pero puedes editarlo)
+										</label>
+										<input
+											type="text"
+											value={editingBlog.slug || ""}
+											onChange={(e) => updateEditingField("slug", e.target.value)}
+											className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+											placeholder="ej: novedades-en-tecnologia"
+										/>
+										<p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+											El slug se usa en la URL del blog. Se genera automáticamente desde el título pero puedes personalizarlo.
+										</p>
 									</div>
 
 									<div className="flex flex-wrap gap-2 text-xs">

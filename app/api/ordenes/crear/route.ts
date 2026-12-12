@@ -240,7 +240,7 @@ export async function POST(req: NextRequest) {
           precioFinal: finalPrice,
           subtotal: lineTotal,
           stockSnapshot: stock,
-          bodegaId: data.bodegaId || "technothings",
+          bodegaId: data.bodegaId || "MarcaEstilo",
           precioSnapshot: {
             base: basePrice,
             descuento: discount,

@@ -2,25 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { getBlogById } from "../../../lib/blogs-db";
+import { getBlogBySlugOrId } from "../../../lib/blogs-db";
 import type { Blog } from "../../../lib/blog-types";
 import BlogPreview from "../../../blogs/BlogPreview";
 
 export default function AdminBlogDetailPage() {
-  const params = useParams<{ id: string }>();
+  const params = useParams();
+  const slug = params?.slug as string;
   const [blog, setBlog] = useState<Blog | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
-      if (!params?.id) return;
+      if (!slug) return;
       setLoading(true);
-      const data = await getBlogById(params.id as string);
+      const data = await getBlogBySlugOrId(slug);
       setBlog(data);
       setLoading(false);
     }
     load();
-  }, [params?.id]);
+  }, [slug]);
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-slate-950">

@@ -8,6 +8,7 @@ import { useUser } from "../context/UserContext";
 import { useTracking } from "../lib/useAnalytics";
 import { useToast } from "../context/ToastContext";
 import { getCatalogPricing } from "../lib/pricing";
+import { generateSlug } from "../lib/slug-utils";
 
 // Misma clave que usa la página /productos para restaurar el scroll al volver
 const SCROLL_KEY = "productosScrollPosition";
@@ -384,7 +385,9 @@ function ProductoCard({
 
   // usePathname funciona igual en servidor y cliente (evita error de hidratación)
   const inAdmin = Boolean(pathname?.startsWith("/admin")) || Boolean(isAdmin);
-  const detailUrl = `${inAdmin ? "/admin" : ""}/product-detail?id=${producto.id}`;
+  // Usar slug si existe, si no generar desde nombre, si no usar ID
+  const slug = producto.slug || (producto.nombre ? generateSlug(producto.nombre) : producto.id);
+  const detailUrl = `${inAdmin ? "/admin" : ""}/product-detail/${slug}`;
 
   const imageSrc = imgFailed ? "/logoME.png" : producto.imagenes?.[0] || "/no-image.png";
 

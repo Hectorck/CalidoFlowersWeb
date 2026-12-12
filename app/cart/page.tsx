@@ -124,7 +124,7 @@ export default function CartPage() {
 
     const productosText = carrito
       .map((p) => {
-        const tiempoEntrega = bodegasMap.get(p.bodegaId || "technothings") || 72;
+        const tiempoEntrega = bodegasMap.get(p.bodegaId || "MarcaEstilo") || 72;
         const cantidad = p.cantidad || 1;
         const variationText = getVariationText(p);
         const productImage = getProductImage(p);

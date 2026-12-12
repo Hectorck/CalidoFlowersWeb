@@ -16,10 +16,18 @@ export type InitialLanding = {
   featuredProducts?: string[];
 };
 
-export default function HomeClient({ initialLanding }: { initialLanding?: InitialLanding | null }) {
+export default function HomeClient({
+  initialLanding,
+  initialFeaturedProducts = null,
+}: {
+  initialLanding?: InitialLanding | null;
+  initialFeaturedProducts?: any[] | null;
+}) {
   const { isLogged } = useUser();
   const [landing, setLanding] = useState<InitialLanding | null>(initialLanding || null);
-  const [featuredProductsResolved, setFeaturedProductsResolved] = useState<any[]>([]);
+  const [featuredProductsResolved, setFeaturedProductsResolved] = useState<any[]>(
+    initialFeaturedProducts || []
+  );
   const [loading, setLoading] = useState(!initialLanding);
 
   useEffect(() => {
@@ -120,10 +128,23 @@ export default function HomeClient({ initialLanding }: { initialLanding?: Initia
     return last;
   }, [landingSections]);
 
+  const hasHeroTitle = useMemo(() => {
+    const heroSection = landingSections.find((s) => s.type === "hero");
+    if (!heroSection) return false;
+    const props: any = heroSection.props || {};
+    if (Array.isArray(props.items) && props.items.length > 0) {
+      return props.items.some((item: any) => item?.title);
+    }
+    return Boolean(props.title);
+  }, [landingSections]);
+
   return (
     <>
       <WhatsAppFloatingButton />
       <main className="min-h-screen w-full" style={{ background: "var(--bg)", color: "var(--text)" }}>
+        {!hasHeroTitle && (
+          <h1 className="sr-only">Cálido Flower - Florería & Regalos Personalizados</h1>
+        )}
         {loading ? (
           <div
             className="w-full relative overflow-hidden"

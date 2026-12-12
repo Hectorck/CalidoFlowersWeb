@@ -10,7 +10,10 @@ try {
   console.log('Firebase Admin init (sitemap):', error);
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://marcaestilo.com';
+const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://calidoflowers.com';
+
+// Regenerar cada hora para incluir productos/blogs nuevos sin redesplegar
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = [
@@ -44,12 +47,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     // Agregar URLs dinámicas de productos
     const productosSnapshot = await db.collection('productos').get();
-    const productosUrls = productosSnapshot.docs.map((doc: any) => ({
-      url: `${BASE_URL}/home/product-detail?id=${doc.id}`,
-      lastModified: doc.data().updatedAt || new Date(),
-      changeFrequency: 'weekly' as const,
-      priority: 0.8,
-    }));
+    const productosUrls = productosSnapshot.docs.map((doc: any) => {
+      const data = doc.data();
+      const slug = data.slug || doc.id;
+      return {
+        url: `${BASE_URL}/product-detail/${slug}`,
+        lastModified: data.updatedAt || new Date(),
+        changeFrequency: 'weekly' as const,
+        priority: 0.8,
+      };
+    });
     routes.push(...productosUrls);
 
     // Agregar URLs dinámicas de blogs publicados
@@ -57,12 +64,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .collection('blogs')
       .where('status', '==', 'published')
       .get();
-    const blogsUrls = blogsSnapshot.docs.map((doc: any) => ({
-      url: `${BASE_URL}/blogs/${doc.id}`,
-      lastModified: doc.data().updatedAt || new Date(),
-      changeFrequency: 'weekly' as const,
-      priority: 0.7,
-    }));
+    const blogsUrls = blogsSnapshot.docs.map((doc: any) => {
+      const data = doc.data();
+      const slug = data.slug || doc.id;
+      return {
+        url: `${BASE_URL}/blogs/${slug}`,
+        lastModified: data.updatedAt || new Date(),
+        changeFrequency: 'weekly' as const,
+        priority: 0.7,
+      };
+    });
     routes.push(...blogsUrls);
 
     // Agregar URLs dinámicas de categorías

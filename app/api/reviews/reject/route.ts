@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rejectReview } from "@/app/lib/reviews-db";
 import { db } from "@/app/lib/firebase-admin";
 import { revalidatePath } from "next/cache";
+import { obtenerProductoPorId } from "@/app/lib/productos-db";
 
 export async function POST(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -17,7 +18,10 @@ export async function POST(req: NextRequest) {
     console.log("[/api/reviews/reject POST] deleted id:", id, "productId:", productId);
     try {
       if (productId) {
-        const path = `/product-detail?id=${productId}`;
+        // Obtener el producto para obtener su slug
+        const producto = await obtenerProductoPorId(productId);
+        const slug = producto?.slug || productId;
+        const path = `/product-detail/${slug}`;
         console.log("[/api/reviews/reject POST] revalidating path:", path);
         revalidatePath(path);
       }

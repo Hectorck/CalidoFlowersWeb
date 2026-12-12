@@ -115,7 +115,7 @@ export async function crearOrden(orden: any) {
       precioUnitario: unitPrice,
       precioFinal: unitPrice,
       subtotal: lineTotal,
-      bodegaId: data.bodegaId || "technothings",
+      bodegaId: data.bodegaId || "MarcaEstilo",
       tiempoEntrega, // Tiempo de entrega en horas
       // 🔒 SNAPSHOT de seguridad
       precioSnapshot: {

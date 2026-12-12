@@ -462,7 +462,7 @@ export default function HeroSection({
         )}
 
         {fieldPositions?.title && current.title && (
-          <h2
+          <h1
             className="absolute text-xl sm:text-5xl lg:text-5xl font-extrabold text-white leading-tight drop-shadow-lg"
             style={{
               position: "absolute",
@@ -471,7 +471,7 @@ export default function HeroSection({
             }}
           >
             {current.title}
-          </h2>
+          </h1>
         )}
 
         {fieldPositions?.subtitle && current.subtitle && (
@@ -536,12 +536,12 @@ export default function HeroSection({
                   </span>
                 )}
                 {current.title && (
-                  <h2
+                  <h1
                     className="text-xl sm:text-5xl lg:text-5xl font-extrabold text-white leading-tight max-w-[90vw] sm:max-w-2xl drop-shadow-lg"
                     style={{ ...defaultTitleInlineStyle, ...titleStyle }}
                   >
                     {current.title}
-                  </h2>
+                  </h1>
                 )}
                 {current.subtitle && (
                   <p
