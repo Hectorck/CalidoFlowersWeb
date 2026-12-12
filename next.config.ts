@@ -5,7 +5,6 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   images: {
-    unoptimized: true, // Desactivar optimización de imágenes remotas para evitar timeouts
     remotePatterns: [
       {
         protocol: "https",

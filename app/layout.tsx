@@ -159,10 +159,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
-        {/* Iconos Material: preconnect reduce la latencia de la fuente de iconos */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
+        {/* Material Icons Round ahora se sirve local desde /fonts (globals.css) */}
         
         <StructuredData />
       </head>

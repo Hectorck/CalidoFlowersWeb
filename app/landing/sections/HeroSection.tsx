@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import type {
   LandingSectionStyles,
   LandingFieldStyle,
@@ -382,16 +383,14 @@ export default function HeroSection({
           backgroundPosition: 'center',
         }}
       >
-        <img
+        <Image
           src={current.image}
           alt={current.title || "Hero"}
-          width={1920}
-          height={840}
-          loading="eager"
-          fetchPriority="high"
-          decoding="async"
-          className="w-full h-full object-cover block"
-          style={{display: "block", willChange: "transform"}}
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover block"
+          style={{display: "block"}}
           draggable={false}
         />
 

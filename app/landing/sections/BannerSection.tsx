@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import type {
   LandingSectionStyles,
   LandingFieldStyle,
@@ -82,16 +83,14 @@ export default function BannerSection({
       >
         {finalBackgroundImage && (
           <div className="w-full aspect-[7/3] min-h-[220px] relative">
-            <img
+            <Image
               src={finalBackgroundImage}
               alt={title || "Banner"}
-              width={1400}
-              height={600}
-              className="absolute inset-0 w-full h-full object-cover transition-none"
+              fill
+              sizes="100vw"
+              className="object-cover transition-none"
+              style={{ borderRadius }}
               draggable={false}
-              decoding="async"
-              loading="lazy" // <--- AÑADE ESTO
-              style={{ display: 'block', borderRadius }}
             />
           </div>
         )}

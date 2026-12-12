@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import type {
   LandingSectionStyles,
   LandingFieldStyle,
@@ -65,13 +66,13 @@ export default function FeaturedCategoriesSection({
               className="group block w-full border border-[var(--border)] bg-[var(--card)] md:p-1 hover:border-[var(--primary)] hover:bg-[var(--muted)] transition-colors cursor-pointer"
             >
               {cat.image && (
-                <div className="w-full h-64 sm:h-[26rem] md:h-[36rem] overflow-hidden bg-[var(--muted)] mb-3">
-                  <img
+                <div className="relative w-full h-64 sm:h-[26rem] md:h-[36rem] overflow-hidden bg-[var(--muted)] mb-3">
+                  <Image
                     src={cat.image}
                     alt={cat.title || "Categoría"}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    fill
+                    sizes="(max-width: 640px) 50vw, 33vw"
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                 </div>
               )}

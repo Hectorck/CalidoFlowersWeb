@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import Image from "next/image";
 import type {
   LandingSectionStyles,
   LandingFieldStyle,
@@ -265,12 +266,12 @@ function GalleryCard({
         }}
       >
         {item.image ? (
-          <img
+          <Image
             src={item.image}
             alt={item.title || "Imagen"}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 w-full h-full object-contain transition-transform duration-500"
+            fill
+            sizes="(max-width: 640px) 50vw, 25vw"
+            className="object-contain transition-transform duration-500"
             style={{
               transform: hovered ? "scale(1.07)" : "scale(1)",
             }}
