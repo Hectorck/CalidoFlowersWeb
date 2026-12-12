@@ -9,7 +9,7 @@ import { ToastProvider } from "./context/ToastContext";
 import LayoutContentClient from "./components/LayoutContentClient";
 import { StructuredData } from "./components/StructuredData";
 import type { Metadata, Viewport } from "next";
-import { Source_Serif_4 } from "next/font/google";
+import { Cormorant_Garamond, Source_Serif_4 } from "next/font/google";
 
 // ISR Global: Revalidar sitio cada 30 minutos
 // Optimiza regeneración de página principal y otros contenidos estáticos
@@ -22,6 +22,12 @@ const sourceSerif4 = Source_Serif_4({
   weight: ["400"],
   style: ["normal", "italic"],
   variable: "--font-source-serif-4",
+});
+const cormorantGaramond = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  style: ["normal", "italic"],
+  variable: "--font-cormorant-garamond",
 });
 
 export const metadata: Metadata = {
@@ -123,7 +129,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={sourceSerif4.variable}>
+    <html lang="es" className={`${sourceSerif4.variable} ${cormorantGaramond.variable}`}>
       <head>
         {/* Google Analytics gtag.js - solo cargar si no es WebView para mejor rendimiento */}
         <script
@@ -153,9 +159,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
+        {/* Iconos Material: preconnect reduce la latencia de la fuente de iconos */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet" />
-        {/* Cargar solo los pesos de fuente necesarios para reducir carga en WebView */}
-        <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
         
         <StructuredData />
       </head>

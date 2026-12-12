@@ -331,6 +331,7 @@ function ProductoCard({
   showFav = false,
   isCompact = true,
   index = 0,
+  imagePriority,
 }: {
   producto?: any;
   onClick?: any;
@@ -341,6 +342,7 @@ function ProductoCard({
   showFav?: boolean;
   index?: number;
   isCompact?: boolean;
+  imagePriority?: boolean;
 } = {}): React.JSX.Element | null {
   // ── Todos los hooks SIEMPRE antes de cualquier return (reglas de hooks) ──
   const {
@@ -491,7 +493,7 @@ function ProductoCard({
               fill
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
               className="object-contain"
-              priority={index < 4}
+              priority={imagePriority ?? index < 4}
               onError={() => {
                 if (!imgFailed) setImgFailed(true);
               }}

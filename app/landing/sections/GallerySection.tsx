@@ -268,6 +268,8 @@ function GalleryCard({
           <img
             src={item.image}
             alt={item.title || "Imagen"}
+            loading="lazy"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-contain transition-transform duration-500"
             style={{
               transform: hovered ? "scale(1.07)" : "scale(1)",

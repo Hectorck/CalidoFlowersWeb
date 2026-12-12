@@ -269,29 +269,8 @@ export default function HeroSection({
     }
   }, [currentIndex, heroItems]);
 
-  // Screen type detection
-  const [screenType, setScreenType] = React.useState<"mobile" | "tablet" | "desktop">("desktop");
-
-  React.useEffect(() => {
-    // Debounce resize para mejorar rendimiento en iOS
-    let timeoutId: NodeJS.Timeout;
-    const update = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        const w = window.innerWidth;
-        if (w < 640) setScreenType("mobile");
-        else if (w < 1024) setScreenType("tablet");
-        else setScreenType("desktop");
-      }, 150);
-    };
-
-    update();
-    window.addEventListener("resize", update);
-    return () => {
-      clearTimeout(timeoutId);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
+  // El aspect-ratio del hero se maneja con clases Tailwind responsive
+  // (sin JS), evitando layout shift en móvil tras la hidratación.
 
   // ── Return condicional DESPUÉS de todos los hooks ────────────────────────
   if (!heroItems.length) return null;
@@ -387,12 +366,7 @@ export default function HeroSection({
   };
 
   const innerStyle: React.CSSProperties = {
-    aspectRatio:
-      screenType === "mobile"
-        ? "6 / 5"
-        : screenType === "tablet"
-        ? "11 / 9"
-        : "2400 / 1100",
+    // aspect-ratio responsive vía clases Tailwind en el div (sin depender de JS)
     overflow: "hidden",
   };
 
@@ -400,7 +374,7 @@ export default function HeroSection({
   return (
     <section style={containerStyle} className="m-0">
       <div
-        className="relative overflow-hidden w-full max-w-full min-h-0"
+        className="relative overflow-hidden w-full max-w-full min-h-0 aspect-[6/5] sm:aspect-[11/9] lg:aspect-[2400/1100]"
         style={{
           ...innerStyle,
           backgroundImage: `url(${current.image})`,
