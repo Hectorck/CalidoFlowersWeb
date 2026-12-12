@@ -15,6 +15,15 @@ const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://calidoflower.com';
 // Regenerar cada hora para incluir productos/blogs nuevos sin redesplegar
 export const revalidate = 3600;
 
+/** Convierte Timestamps de Firestore / Date / string / number a Date válida */
+function toDate(value: any): Date {
+  if (!value) return new Date();
+  if (typeof value.toDate === "function") return value.toDate();
+  if (value instanceof Date) return value;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = [
     // Rutas estáticas principales
@@ -37,10 +46,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     {
-      url: `${BASE_URL}/politicas`,
+      url: `${BASE_URL}/contactanos`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.5,
+    },
+    {
+      url: `${BASE_URL}/politicas/privacidad`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.3,
+    },
+    {
+      url: `${BASE_URL}/politicas/terminos-y-condiciones`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.3,
+    },
+    {
+      url: `${BASE_URL}/politicas/politicasEnvio`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.3,
     },
   ];
 
@@ -52,7 +79,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const slug = data.slug || doc.id;
       return {
         url: `${BASE_URL}/product-detail/${slug}`,
-        lastModified: data.updatedAt || new Date(),
+        lastModified: toDate(data.updatedAt || data.createdAt),
         changeFrequency: 'weekly' as const,
         priority: 0.8,
       };
@@ -69,7 +96,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const slug = data.slug || doc.id;
       return {
         url: `${BASE_URL}/blogs/${slug}`,
-        lastModified: data.updatedAt || new Date(),
+        lastModified: toDate(data.updatedAt || data.createdAt || data.fecha),
         changeFrequency: 'weekly' as const,
         priority: 0.7,
       };
@@ -84,17 +111,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const categoria = doc.data();
         // URL principal de la categoría
         urls.push({
-          url: `${BASE_URL}/products-by-category?cat=${doc.id}`,
-          lastModified: categoria.updatedAt || new Date(),
+          url: `${BASE_URL}/products-by-category?cat=${encodeURIComponent(doc.id)}`,
+          lastModified: toDate(categoria.updatedAt),
           changeFrequency: 'weekly' as const,
           priority: 0.7,
         });
-        // URLs de subcategorías
+        // URLs de subcategorías (el filtro espera el ID, no el nombre)
         if (categoria.subcategorias && Array.isArray(categoria.subcategorias)) {
           categoria.subcategorias.forEach((sub: any) => {
             urls.push({
-              url: `${BASE_URL}/products-by-category?cat=${doc.id}&subcat=${sub.nombre}`,
-              lastModified: categoria.updatedAt || new Date(),
+              url: `${BASE_URL}/products-by-category?cat=${encodeURIComponent(doc.id)}&subcat=${encodeURIComponent(sub.id || "")}`,
+              lastModified: toDate(categoria.updatedAt),
               changeFrequency: 'weekly' as const,
               priority: 0.6,
             });
