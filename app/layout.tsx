@@ -57,9 +57,8 @@ export const metadata: Metadata = {
     locale: "es_EC",
     url: SITE_URL,
     siteName: SITE_NAME,
-    title: "Cálido Flower - Florería & Regalos Personalizados",
-    description:
-      "Flores frescas, globos y regalos personalizados para hacer especial cada ocasión. Urdesa - Guayaquil, Ecuador.",
+    title: "Cálido Flower: Florería y regalos personalizados en Guayaquil Ecuador",
+    description: "Descubre arreglos florales, ramos de rosas, flores naturales, globos y regalos personalizados en Guayaquil. En Cálido Flower creamos detalles especiales para cumpleaños, aniversarios, bodas y cualquier ocasión que merezca celebrarse",
     images: [
       {
         url: `${SITE_URL}/og-image.jpg`,
