@@ -26,11 +26,10 @@ const sourceSerif4 = Source_Serif_4({
 
 export const metadata: Metadata = {
   title: {
-    default: "Cálido Flower - Florería & Regalos Personalizados",
+    default: "Cálido Flower: Florería y regalos personalizados en Guayaquil Ecuador",
     template: "%s | Cálido Flower",
   },
-  description:
-    "Florería y tienda de regalos personalizados en Guayaquil, Ecuador. Flores frescas, globos y detalles para hacer especial cada ocasión. Envíos a todo Ecuador.",
+  description: "Descubre arreglos florales, ramos de rosas, flores naturales, globos y regalos personalizados en Guayaquil. En Cálido Flower creamos detalles especiales para cumpleaños, aniversarios, bodas y cualquier ocasión que merezca celebrarse",
   keywords: [
     "florería",
     "flores",

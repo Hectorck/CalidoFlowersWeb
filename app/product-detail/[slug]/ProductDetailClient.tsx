@@ -694,6 +694,16 @@ function ProductDetailContent({
 
   const needsSelection = hasAnyVariations && allVariationIds.length > 0 && !allVariationsSelected;
 
+  // Stock general del producto (considera variantes) para mostrar disponibilidad
+  // aunque aún no se hayan elegido las opciones
+  const stockDisponibleGeneral = (() => {
+    if (stockVariants.length > 0) {
+      return stockVariants.some((v: any) => Number(v?.cantidad || 0) > 0);
+    }
+    if (typeof producto?.stock !== "number") return true;
+    return producto.stock > 0;
+  })();
+
   const handleAddCart = () => {
     // Validar variaciones si el producto las tiene
     if (hasAnyVariations && allVariationIds.length > 0 && !allVariationsSelected) {
@@ -934,9 +944,11 @@ function ProductDetailContent({
               >
                 {producto.nombre}
               </h1>
-              <p className="text-xs text-slate-400 dark:text-white/20 mt-1.5">
-                SKU: {producto.sku || producto.id}
-              </p>
+              {producto.sku && (
+                <p className="text-xs text-slate-400 dark:text-white/20 mt-1.5">
+                  SKU: {producto.sku}
+                </p>
+              )}
             </div>
 
             <div className="flex items-baseline gap-3 flex-wrap">
@@ -963,14 +975,18 @@ function ProductDetailContent({
               <span
                 className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
                   needsSelection
-                    ? "bg-blue-50 dark:bg-blue-400/10 text-blue-600 dark:text-blue-400"
+                    ? stockDisponibleGeneral
+                      ? "bg-green-50 dark:bg-green-400/10 text-green-700 dark:text-green-400"
+                      : "bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400"
                     : maxCantidad > 0
                     ? "bg-green-50 dark:bg-green-400/10 text-green-700 dark:text-green-400"
                     : "bg-red-50 dark:bg-red-400/10 text-red-600 dark:text-red-400"
                 }`}
               >
                 {needsSelection
-                  ? "Selecciona opciones para ver stock"
+                  ? stockDisponibleGeneral
+                    ? "Disponible — selecciona opciones"
+                    : "Sin stock"
                   : maxCantidad > 0
                   ? `${maxCantidad} en stock`
                   : "Sin stock"}
