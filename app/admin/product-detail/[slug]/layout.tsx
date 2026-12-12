@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { obtenerProductoPorSlugOrId } from "../../../lib/productos-db";
 import { use } from "react";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.calidoflower.com";
 
 // ISR: Revalidar cada hora (3600 segundos)
 export const revalidate = 3600;

@@ -11,4 +11,4 @@ Crawl-delay: 10
 User-agent: AhrefsBot
 Crawl-delay: 10
 
-Sitemap: https://calidoflower.com/sitemap.xml
+Sitemap: https://www.calidoflower.com/sitemap.xml

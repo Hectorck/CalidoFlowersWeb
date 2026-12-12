@@ -53,7 +53,31 @@ const nextConfig: NextConfig = {
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     minimumCacheTTL: 60 * 60 * 24 * 365, // 1 año para assets versionados
   },
-  
+
+  // Canonicalización de host: todo redirige (301) a www.calidoflower.com
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "calidoflower.com" }],
+        destination: "https://www.calidoflower.com/:path*",
+        permanent: true,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "calidoflowers.com" }],
+        destination: "https://www.calidoflower.com/:path*",
+        permanent: true,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.calidoflowers.com" }],
+        destination: "https://www.calidoflower.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
+
   // Headers SEO y seguridad
   async headers() {
     return [

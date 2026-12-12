@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getPublishedBlogs } from "../../lib/blogs-db";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.calidoflower.com";
 
 // ISR: Revalidar cada hora (3600 segundos)
 export const revalidate = 3600;
@@ -41,6 +41,16 @@ function convertToISOString(timestamp: any): string | undefined {
   return undefined;
 }
 
+/** Recorta texto a ~max chars sin cortar palabras (meta description ~155) */
+function truncateMeta(text: string, max = 155): string {
+  const clean = (text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace > 60 ? cut.slice(0, lastSpace) : cut;
+  return base.replace(/[.,;:!?-]+$/, "") + "…";
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { slug } = await params;
@@ -66,7 +76,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       };
     }
 
-    const description = blog.description || "Artículo de Calido Flower";
+    const description = truncateMeta(
+      blog.description || "Artículo de Calido Flower"
+    );
     
     // Obtener la primera imagen del blog para OpenGraph
     const firstImageBlock = blog.blocks?.find((b: any) => b.type === "image");

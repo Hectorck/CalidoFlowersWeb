@@ -4,7 +4,7 @@
  */
 
 export function StructuredData() {
-  const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "calidoflower.com"}`;
+  const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "www.calidoflower.com"}`;
 
   const organizationSchema = {
     "@context": "https://schema.org",

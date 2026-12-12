@@ -15,7 +15,7 @@ import { Cormorant_Garamond, Source_Serif_4 } from "next/font/google";
 // Optimiza regeneración de página principal y otros contenidos estáticos
 export const revalidate = 1800;
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "calidoflower.com"}`;
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || `https://${process.env.NEXT_PUBLIC_DOMAIN || "www.calidoflower.com"}`;
 const SITE_NAME = "Cálido Flower";
 const sourceSerif4 = Source_Serif_4({
   subsets: ["latin"],
@@ -34,53 +34,7 @@ export const metadata: Metadata = {
     default: "Cálido Flower: Florería y regalos personalizados en Guayaquil Ecuador",
     template: "%s | Cálido Flower",
   },
-  description: "Descubre arreglos florales, ramos de rosas, flores naturales, globos y regalos personalizados en Guayaquil. En Cálido Flower creamos detalles especiales para cumpleaños, aniversarios, bodas y cualquier ocasión que merezca celebrarse",
-  keywords: [
-    // Marca y ubicación
-    "Cálido Flower",
-    "Calido Flowers",
-    "florería Guayaquil",
-    "florería Urdesa",
-    "florería Ecuador",
-    "florería a domicilio Guayaquil",
-    "flores a domicilio Ecuador",
-    "regalos a domicilio Guayaquil",
-    // Productos principales
-    "ramos de flores",
-    "ramo de rosas",
-    "flores naturales",
-    "arreglos florales",
-    "bouquets de flores",
-    "centros de mesa florales",
-    "globos",
-    "globos personalizados",
-    "globos para cumpleaños",
-    "decoración de eventos",
-    "regalos personalizados",
-    "regalos para ella",
-    "regalos para él",
-    // Ocasiones
-    "flores para cumpleaños",
-    "flores para aniversario",
-    "flores para boda",
-    "flores para funeral",
-    "flores para condolencias",
-    "flores para graduación",
-    "flores para baby shower",
-    "flores para Día de la Madre",
-    "flores para Día del Padre",
-    "flores para San Valentín",
-    "flores para Navidad",
-    "flores para Año Nuevo",
-    // Servicios
-    "entrega de flores",
-    "envío de flores Ecuador",
-    "compra online flores Guayaquil",
-    "decoración de bodas Guayaquil",
-    "decoración de cumpleaños",
-    "pasteles de flores",
-    "arreglos florales urgentes",
-  ],
+  description: "Florería en Urdesa, Guayaquil: ramos de flores naturales, arreglos florales, globos y regalos personalizados con entrega a domicilio en todo Ecuador.",
   creator: "Cálido Flower",
   metadataBase: new URL(SITE_URL),
   icons: {
@@ -97,7 +51,7 @@ export const metadata: Metadata = {
     url: SITE_URL,
     siteName: SITE_NAME,
     title: "Cálido Flower: Florería y regalos personalizados en Guayaquil Ecuador",
-    description: "Descubre arreglos florales, ramos de rosas, flores naturales, globos y regalos personalizados en Guayaquil. En Cálido Flower creamos detalles especiales para cumpleaños, aniversarios, bodas y cualquier ocasión que merezca celebrarse",
+    description: "Florería en Urdesa, Guayaquil: ramos de flores naturales, arreglos florales, globos y regalos personalizados con entrega a domicilio en todo Ecuador.",
     images: [
       {
         url: `${SITE_URL}/og-image.jpg`,

@@ -4,7 +4,7 @@ import { obtenerProductos, productoTieneStockDisponible } from "../../lib/produc
 import { db } from "../../lib/firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://calidoflower.com";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.calidoflower.com";
 
 // ISR: Revalidar cada hora (3600 segundos)
 export const revalidate = 3600;
@@ -121,6 +121,38 @@ function buildDescription(
   return `Compra ${nombre}${categoria} en Calido Flower. Flores y regalos con envío a todo el Ecuador.`;
 }
 
+/** Recorta texto a ~max chars sin cortar palabras (para meta descriptions ~155-160) */
+function truncateMeta(text: string, max = 158): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  const base = lastSpace > 60 ? cut.slice(0, lastSpace) : cut;
+  return base.replace(/[.,;:!?-]+$/, "") + "…";
+}
+
+/** Meta description orientada a CTR: nombre + categoría + precio + entrega + contenido único */
+function buildMetaDescription(
+  producto: any,
+  categoriaNombre: string | undefined,
+  nombre: string,
+  precioFormatted?: string
+): string {
+  const categoria = categoriaNombre ? ` de ${categoriaNombre.toLowerCase()}` : "";
+  const lead = `${nombre}${categoria}${precioFormatted ? ` — ${precioFormatted}` : ""} | Entrega en Guayaquil`;
+
+  const desc = producto.descripcion?.trim();
+  const realDesc =
+    desc && !isTemplateDescription(desc, producto.nombre) ? desc : "";
+
+  if (realDesc) {
+    return truncateMeta(`${lead}. ${realDesc}`);
+  }
+  return truncateMeta(
+    `${lead}. Compra online en Cálido Flower con envío a todo el Ecuador.`
+  );
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { slug } = await params;
@@ -136,7 +168,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     const nombre = nombreSEO(producto.nombre || "Producto");
     const categoriaNombre = await categoriaNombreDe(producto);
-    const descripcion = buildDescription(producto, categoriaNombre, nombre);
     const canonicalSlug = producto.slug || slugify(producto.nombre || nombre);
 
     // Obtener precio para mostrar en metadata
@@ -145,6 +176,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? precio * (1 - producto.descuento / 100)
       : precio;
     const precioFormatted = precioFinal ? `$${precioFinal.toFixed(2)}` : undefined;
+    const metaDescription = buildMetaDescription(
+      producto,
+      categoriaNombre,
+      nombre,
+      precioFormatted
+    );
     
     // Obtener todas las imágenes del producto (URLs absolutas)
     const imagenes = Array.isArray(producto.imagenes) ? producto.imagenes : [];
@@ -162,8 +199,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ].filter(Boolean);
 
     return {
-      title: precioFormatted ? `${nombre} - ${precioFormatted}` : nombre,
-      description: descripcion,
+      title: `${nombre}${precioFormatted ? ` - ${precioFormatted}` : ""} | ${categoriaNombre || "Florería"} en Guayaquil`,
+      description: metaDescription,
       keywords: keywords,
       robots: {
         index: true,
@@ -179,7 +216,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         type: "website",
         url: `${SITE_URL}/product-detail/${canonicalSlug}`,
         title: nombre,
-        description: descripcion,
+        description: metaDescription,
         images: imagenesAbsolutas.length > 0 
           ? imagenesAbsolutas.map((img: string) => ({
               url: img,
@@ -203,7 +240,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       twitter: {
         card: "summary_large_image",
         title: nombre,
-        description: descripcion,
+        description: metaDescription,
         images: [primeraImagen],
       },
       alternates: {
