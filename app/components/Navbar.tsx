@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
@@ -22,14 +22,14 @@ import { isWebViewOrLowPerformance } from "../lib/webview-detect";
 // ─────────────────────────────────────────────
 const BRAND = {
   bg: "color-mix(in srgb, var(--background) 94%, transparent)",
-  bgSolid: "var(--background)",
-  bgSoft: "var(--card)",
+  bgSolid: "var(--background, #ffffff)",
+  bgSoft: "var(--card, #ffffff)",
   accent: "var(--color-sage-dark)",       // iconos decorativos
   blush: "var(--primary)",                // rosa de marca
   butter: "var(--secondary)",             // amarillo de marca
   border: "var(--border)",
   borderSoft: "color-mix(in srgb, var(--border) 70%, transparent)",
-  text: "var(--foreground)",              // tinta, solo texto
+  text: "var(--foreground, #2d2a26)",     // tinta, solo texto
   textMuted: "var(--textSecondary)",
   inputBg: "color-mix(in srgb, var(--primary) 22%, var(--background))",
 };
@@ -58,6 +58,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
       {categorias.map((cat) => (
         <div key={cat.id}>
           <button
+            type="button"
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-primary/40"
             style={{ color: BRAND.text }}
             onClick={() =>
@@ -94,6 +95,7 @@ function MobileCategoriesAccordion({ basePath }: { basePath: string }) {
                   {sub.subcategorias?.length > 0 ? (
                     <>
                       <button
+                        type="button"
                         className="w-full flex items-center justify-between px-3 py-2 text-sm transition-colors hover:bg-primary/30 rounded-md"
                         style={{ color: BRAND.text }}
                         onClick={() =>
@@ -180,6 +182,21 @@ export const Navbar = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
 
+  // Momento en que se abrió el drawer móvil (para ignorar taps "fantasma"
+  // que llegan al backdrop recién montado y lo cerrarían al instante)
+  const mobileOpenedAtRef = useRef(0);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+
+  const openMobileMenu = useCallback(() => {
+    console.log("[Navbar] click hamburguesa");
+    mobileOpenedAtRef.current = Date.now();
+    setMobileOpen(true);
+  }, []);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
+
   // Categorías integradas
   const [categorias, setCategorias] = useState<any[]>([]);
 
@@ -193,6 +210,41 @@ export const Navbar = () => {
     return () => {
       document.body.style.overflow = prev;
     };
+  }, [mobileOpen]);
+
+  // DIAGNÓSTICO TEMPORAL (borrar cuando funcione): muestra dónde quedó el drawer
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const raf = requestAnimationFrame(() => {
+      const el = drawerRef.current;
+      if (!el) {
+        console.log("[Navbar] drawer NO está en el DOM");
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      console.log("[Navbar] drawer rect", r.toJSON());
+      console.log("[Navbar] drawer estilos", {
+        position: cs.position,
+        display: cs.display,
+        visibility: cs.visibility,
+        opacity: cs.opacity,
+        zIndex: cs.zIndex,
+        background: cs.backgroundColor,
+      });
+      console.log("[Navbar] viewport", window.innerWidth, window.innerHeight);
+      console.log(
+        "[Navbar] elemento encima en (20,200):",
+        document.elementFromPoint(20, 200)
+      );
+      console.log("[Navbar] body transform/filter:", {
+        transform: getComputedStyle(document.body).transform,
+        filter: getComputedStyle(document.body).filter,
+        willChange: getComputedStyle(document.body).willChange,
+        contain: getComputedStyle(document.body).contain,
+      });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [mobileOpen]);
 
   useEffect(() => {
@@ -350,9 +402,12 @@ export const Navbar = () => {
         >
           <div className="flex items-center gap-3 shrink-0">
             <button
-              className="lg:hidden p-2 rounded-xl transition-colors text-foreground hover:bg-primary/40"
-              onClick={() => setMobileOpen(true)}
+              type="button"
+              className="lg:hidden p-2 rounded-xl transition-colors text-foreground hover:bg-primary/40 relative"
+              style={{ zIndex: 20, touchAction: "manipulation" }}
+              onClick={openMobileMenu}
               aria-label="Abrir menú"
+              aria-expanded={mobileOpen}
             >
               <span className="material-icons-round text-2xl">menu</span>
             </button>
@@ -500,6 +555,7 @@ export const Navbar = () => {
             {user ? (
               <div className="relative" style={{ zIndex: 1000 }}>
                 <button
+                  type="button"
                   className="rounded-full transition-opacity hover:opacity-80"
                   onClick={() => setUserMenu(!userMenu)}
                   title="Opciones de usuario"
@@ -544,6 +600,7 @@ export const Navbar = () => {
                     </a>
                     <div className="border-t" style={{ borderColor: BRAND.border }} />
                     <button
+                      type="button"
                       className="w-full flex items-center gap-2 px-4 py-3 text-sm text-left text-red-500 font-medium transition-colors hover:bg-primary/30 text-body"
                       onClick={async () => {
                         const { logoutUser } = await import("../lib/firebase-auth");
@@ -573,6 +630,7 @@ export const Navbar = () => {
             >
               {cat.subcategorias?.length > 0 ? (
                 <button
+                  type="button"
                   onClick={() => setOpenCatId(openCatId === cat.id ? null : cat.id)}
                   className="flex items-center gap-1 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors rounded-xl hover:bg-primary/40 text-foreground"
                 >
@@ -622,6 +680,7 @@ export const Navbar = () => {
                       {sub.subcategorias?.length > 0 ? (
                         <>
                           <button
+                            type="button"
                             onClick={() => setOpenSubId(openSubId === sub.id ? null : sub.id)}
                             className="w-full flex items-center justify-between px-4 py-2.5 text-sm transition-colors hover:bg-primary/30 rounded-md"
                           >
@@ -678,17 +737,62 @@ export const Navbar = () => {
 
       {/* ══════════════════ MOBILE DRAWER ══════════════════ */}
       {/* Portal a document.body: garantiza que `fixed` sea relativo al viewport
-          sin importar transforms/filters de ancestros (rompen position:fixed) */}
-      {mobileOpen && mounted && createPortal(
+          sin importar transforms/filters de ancestros (rompen position:fixed).
+          Estructura: contenedor fixed → backdrop (hermano) + drawer (hermano).
+          El backdrop cierra con onClick y descarta taps que lleguen en los
+          primeros 350 ms tras abrir (taps fantasma en móviles/WebViews). */}
+      {mobileOpen && createPortal(
         <div
-          className="fixed inset-0 bg-black/30 backdrop-blur-sm mb-12"
-          style={{ zIndex: 9999 }}
-          onClick={() => setMobileOpen(false)}
+          data-mobile-drawer-root
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 2147483647,
+            transform: "none",
+          }}
         >
+          {/* Backdrop */}
           <div
-            className="absolute left-0 top-0 w-[85vw] max-w-xs max-h-[calc(100vh-80px)] overflow-y-auto shadow-2xl flex flex-col"
-            style={{ background: BRAND.bgSolid, color: BRAND.text, zIndex: 10000 }}
-            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: "rgba(0,0,0,0.35)",
+            }}
+            aria-hidden="true"
+            onClick={() => {
+              if (Date.now() - mobileOpenedAtRef.current < 350) return;
+              closeMobileMenu();
+            }}
+          />
+
+          {/* Drawer */}
+          <div
+            ref={drawerRef}
+            data-mobile-drawer
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menú"
+            className="shadow-2xl"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              bottom: 0,
+              width: "85vw",
+              maxWidth: 320,
+              overflowY: "auto",
+              display: "flex",
+              flexDirection: "column",
+              background: BRAND.bgSolid,
+              color: BRAND.text,
+              WebkitOverflowScrolling: "touch",
+            }}
           >
             {/* Header drawer */}
             <div
@@ -697,7 +801,8 @@ export const Navbar = () => {
             >
               <BrandMark compact />
               <button
-                onClick={() => setMobileOpen(false)}
+                type="button"
+                onClick={closeMobileMenu}
                 className="p-1.5 rounded-xl transition-colors hover:bg-primary/40"
                 style={{ color: BRAND.text }}
                 aria-label="Cerrar menú"
@@ -706,7 +811,7 @@ export const Navbar = () => {
               </button>
             </div>
 
-            <div className="flex-1 px-4 py-4 flex flex-col gap-1">
+            <div className="flex-1 px-4 pt-4 pb-24 flex flex-col gap-1">
               {/* Búsqueda móvil */}
               <form
                 className="relative flex items-center gap-2 px-3 py-2 rounded-xl border mb-3"
@@ -723,7 +828,6 @@ export const Navbar = () => {
                   search
                 </span>
                 <input
-                  ref={searchInputRef}
                   type="text"
                   placeholder="Buscar productos..."
                   className="bg-transparent outline-none text-sm flex-1"
@@ -824,6 +928,7 @@ export const Navbar = () => {
                     Configuración
                   </a>
                   <button
+                    type="button"
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-500 font-medium transition-colors hover:bg-primary/40"
                     onClick={async () => {
                       const { logoutUser } = await import("../lib/firebase-auth");
@@ -840,7 +945,7 @@ export const Navbar = () => {
             </div>
           </div>
         </div>,
-        document.body
+        document.documentElement
       )}
     </>
   );
