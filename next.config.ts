@@ -54,9 +54,10 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24 * 365, // 1 año para assets versionados
   },
 
-  // Canonicalización de host: todo redirige (301) a www.calidoflower.com
+  // Redireccionamientos SEO
   async redirects() {
     return [
+      // Canonicalización de host: todo redirige (301) a www.calidoflower.com
       {
         source: "/:path*",
         has: [{ type: "host", value: "calidoflower.com" }],
@@ -73,6 +74,12 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         has: [{ type: "host", value: "www.calidoflowers.com" }],
         destination: "https://www.calidoflower.com/:path*",
+        permanent: true,
+      },
+      // Redirigir URLs antiguas si las tienes
+      {
+        source: "/tienda",
+        destination: "/productos",
         permanent: true,
       },
     ];
@@ -141,18 +148,6 @@ const nextConfig: NextConfig = {
             value: "public, max-age=86400, must-revalidate",
           },
         ],
-      },
-    ];
-  },
-
-  // Redireccionamientos SEO
-  async redirects() {
-    return [
-      // Redirigir URLs antiguas si las tienes
-      {
-        source: "/tienda",
-        destination: "/productos",
-        permanent: true,
       },
     ];
   },

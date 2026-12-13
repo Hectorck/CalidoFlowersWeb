@@ -176,7 +176,10 @@ export default function VariationsManager({
   return (
     <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
       {variationAttributeIds.map((attrId, index) => {
-        const attrName = attributeNames[attrId] || attrId;
+        const attrName = attributeNames[attrId];
+        // Sin nombre resuelto (atributos aún cargando / ID de Firestore):
+        // no renderizar el selector para no exponer el ID interno
+        if (!attrName) return null;
         const options = availableOptions[attrId] || [];
         const isEnabled = index === 0 || selectedVariations[variationAttributeIds[index - 1]];
 

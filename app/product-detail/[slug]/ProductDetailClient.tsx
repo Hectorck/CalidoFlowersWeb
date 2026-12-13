@@ -260,9 +260,11 @@ function CaracteristicasTabs({
 function ProductDetailContent({
   initialProducto = null,
   initialRelacionados = null,
+  initialCategoriaNombre = null,
 }: {
   initialProducto?: any;
   initialRelacionados?: any[] | null;
+  initialCategoriaNombre?: string | null;
 }) {
   const params = useParams();
   const slug = params?.slug as string;
@@ -614,6 +616,17 @@ function ProductDetailContent({
   const imagenes: string[] = Array.isArray(producto.imagenes) ? producto.imagenes : [];
   const mainSrc = mainImage || imagenes[imgIdx] || "/no-image.png";
 
+  // SEO: nombre sin código interno + categoría para alt e intro indexable
+  const nombreSEO = (producto.nombre || "")
+    .replace(/\s+[A-Z]{2}-\d{3}\.?\s*$/, "")
+    .trim() || producto.nombre;
+  const categoriaLabel = initialCategoriaNombre
+    ? initialCategoriaNombre.toLowerCase()
+    : null;
+  const seoAlt = categoriaLabel
+    ? `${nombreSEO} - ${categoriaLabel} en Guayaquil | Cálido Flower`
+    : `${nombreSEO} | Cálido Flower`;
+
   const hasVariations = producto?.hasVariations || producto?.isCamiseta || false;
   const variationAttributeIds = producto?.variationAttributeIds || [];
   const fixedAttributeIds = producto?.fixedVariationAttributeIds || [];
@@ -864,7 +877,7 @@ function ProductDetailContent({
               )}
               <Image
                 src={mainSrc}
-                alt={producto.nombre || "Producto"}
+                alt={seoAlt}
                 fill
                 priority
                 sizes="(max-width: 768px) 100vw, 50vw"
@@ -949,6 +962,12 @@ function ProductDetailContent({
                   SKU: {producto.sku}
                 </p>
               )}
+              {/* Línea SEO: palabras clave comerciales de forma natural */}
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-white/40 mt-1.5">
+                {categoriaLabel
+                  ? `${categoriaLabel.charAt(0).toUpperCase() + categoriaLabel.slice(1)} en Guayaquil con entrega a domicilio en todo el Ecuador.`
+                  : "Entrega a domicilio en Guayaquil y todo el Ecuador."}
+              </p>
             </div>
 
             <div className="flex items-baseline gap-3 flex-wrap">
@@ -1039,6 +1058,8 @@ function ProductDetailContent({
               <div className="space-y-4 border-t border-slate-100 dark:border-white/6 pt-4">
                 {fixedAttributeIds.map((attrId: string) => {
                   const attr = atributosData.find((a: any) => a.id === attrId);
+                  // Sin datos del atributo no mostrar el ID interno de Firestore
+                  if (!attr) return null;
                   const variacionFijaPrecioMap = producto?.variacionFijaPrecioMap || {};
 
                   // Filtrar opciones según el tipo de precio seleccionado
@@ -1067,7 +1088,7 @@ function ProductDetailContent({
                   return (
                     <VariationSelector
                       key={attrId}
-                      label={attr?.nombre || attrId}
+                      label={attr.nombre || "Opción"}
                       options={options}
                       selectedValue={selectedVariations[attrId] || ""}
                       onSelect={(value: string) => {
@@ -1301,15 +1322,18 @@ function ProductDetailContent({
 export default function ProductDetailClient({
   initialProducto = null,
   initialRelacionados = null,
+  initialCategoriaNombre = null,
 }: {
   initialProducto?: any;
   initialRelacionados?: any[] | null;
+  initialCategoriaNombre?: string | null;
 }) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
       <ProductDetailContent
         initialProducto={initialProducto}
         initialRelacionados={initialRelacionados}
+        initialCategoriaNombre={initialCategoriaNombre}
       />
     </Suspense>
   );

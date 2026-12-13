@@ -16,6 +16,8 @@ import {
 	updateBlogPositions,
 } from "../../lib/blogs-db";
 import { uploadImageAndGetUrl } from "../../lib/upload-image";
+import { obtenerProductos } from "../../lib/productos-db";
+import { generateSlug } from "../../lib/slug-utils";
 import BlogPreview from "../../blogs/BlogPreview";
 
 type EditableBlog = Partial<Blog> & { id?: string };
@@ -59,6 +61,15 @@ export default function AdminEditBlogsPage() {
 	const [uploadingBlockId, setUploadingBlockId] = useState<string | null>(null);
 	const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
 	const [draggedBlogIndex, setDraggedBlogIndex] = useState<number | null>(null);
+	const [productos, setProductos] = useState<any[]>([]);
+	const [productPickerIndex, setProductPickerIndex] = useState<number | null>(null);
+	const [productSearch, setProductSearch] = useState("");
+
+	useEffect(() => {
+		obtenerProductos()
+			.then((prods) => setProductos(prods || []))
+			.catch(() => setProductos([]));
+	}, []);
 
 	useEffect(() => {
 		async function load() {
@@ -115,6 +126,15 @@ export default function AdminEditBlogsPage() {
 				id,
 				type: "paragraph",
 				text: "Nuevo párrafo. Escribe aquí el contenido del artículo.",
+			};
+		} else if (type === "button") {
+			block = {
+				id,
+				type: "button",
+				label: "Comprar ahora",
+				action: "whatsapp",
+				whatsappPhone: "",
+				whatsappMessage: "",
 			};
 		} else {
 			block = {
@@ -547,6 +567,14 @@ export default function AdminEditBlogsPage() {
 											<span className="material-icons-round text-sm">image</span>
 											Imagen
 										</button>
+										<button
+											type="button"
+											onClick={() => addBlock("button")}
+											className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+										>
+											<span className="material-icons-round text-sm">smart_button</span>
+											Botón
+										</button>
 									</div>
 
 									<div className="space-y-3 max-h-[420px] overflow-auto pr-1">
@@ -578,7 +606,9 @@ export default function AdminEditBlogsPage() {
 																	? "Subtítulo"
 																	: block.type === "paragraph"
 																	? "Párrafo"
-																	: "Imagen"}
+													: block.type === "button"
+														? "Botón"
+														: "Imagen"}
 															</span>
 														</div>
 														<div className="flex items-center gap-1 text-slate-500">
@@ -860,8 +890,346 @@ export default function AdminEditBlogsPage() {
 																	/>
 																</div>
 															</div>
+														{/* ── Vínculo a producto ── */}
+														<div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-rose-50/60 to-amber-50/40 dark:from-rose-950/20 dark:to-amber-950/10 p-3">
+															<div className="flex items-center justify-between gap-2 mb-2">
+																<span className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+																	<span className="material-icons-round text-sm" style={{ color: "#b76e79" }}>sell</span>
+																	Vincular a un producto (opcional)
+																</span>
+																{block.productSlug && (
+																	<button
+																		type="button"
+																		onClick={() =>
+																			updateBlock(index, (b) => {
+																				const nb: any = { ...b };
+																				delete nb.productId;
+																				delete nb.productSlug;
+																				delete nb.productNombre;
+																				return nb;
+																			})
+																		}
+																		className="text-[11px] text-rose-600 dark:text-rose-400 hover:underline"
+																	>
+																		Quitar vínculo
+																	</button>
+																)}
+															</div>
+
+															{block.productSlug ? (
+																(() => {
+																	const prod = productos.find(
+																		(p: any) =>
+																			(p.slug || generateSlug(p.nombre || "")) === block.productSlug ||
+																			p.id === block.productId
+																	);
+																	return (
+																		<div className="flex items-center gap-3 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-rose-100 dark:border-rose-900/40 px-3 py-2">
+																			{prod?.imagenes?.[0] && (
+																				<img
+																					src={prod.imagenes[0]}
+																					alt={prod.nombre}
+																					className="w-10 h-10 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+																				/>
+																			)}
+																			<div className="min-w-0 flex-1">
+																				<p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
+																					{block.productNombre || prod?.nombre || "Producto"}
+																				</p>
+																				<p className="text-[11px] text-slate-500 dark:text-slate-400">
+																					Al hacer clic, esta imagen abrirá la ficha del producto
+																				</p>
+																			</div>
+																			<span className="material-icons-round text-rose-400" style={{ fontSize: 18 }}>arrow_forward</span>
+																	</div>
+																);
+																})()
+															) : productPickerIndex === index ? (
+																<div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden">
+																	<div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+																		<span className="material-icons-round text-slate-400" style={{ fontSize: 16 }}>search</span>
+																		<input
+																			autoFocus
+																			type="text"
+																			className="flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
+																			placeholder="Buscar producto por nombre..."
+																			value={productSearch}
+																			onChange={(e) => setProductSearch(e.target.value)}
+																		/>
+																		<button
+																			type="button"
+																			onClick={() => {
+																				setProductPickerIndex(null);
+																				setProductSearch("");
+																			}}
+																			className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+																		>
+																			<span className="material-icons-round" style={{ fontSize: 16 }}>close</span>
+																		</button>
+																	</div>
+																	<div className="max-h-56 overflow-y-auto divide-y divide-slate-50 dark:divide-slate-800/60">
+																		{(() => {
+																			const filtrados = productos.filter((p: any) =>
+																				(p.nombre || "").toLowerCase().includes(productSearch.toLowerCase())
+																			);
+																			return filtrados.length === 0 ? (
+																				<p className="px-3 py-6 text-center text-xs text-slate-400">
+																					No se encontraron productos
+																				</p>
+																			) : (
+																				filtrados.slice(0, 30).map((p: any) => {
+																					const slug = p.slug || generateSlug(p.nombre || "");
+																					return (
+																						<button
+																							key={p.id}
+																							type="button"
+																							onClick={() => {
+																								updateBlock(index, (b) => ({
+																									...(b as any),
+																									productId: p.id,
+																									productSlug: slug,
+																									productNombre: p.nombre,
+																								}));
+																								setProductPickerIndex(null);
+																								setProductSearch("");
+																							}}
+																							className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-rose-50/70 dark:hover:bg-rose-950/20 transition-colors"
+																						>
+																							{p.imagenes?.[0] ? (
+																								<img
+																									src={p.imagenes[0]}
+																									alt={p.nombre}
+																									className="w-9 h-9 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+																								/>
+																							) : (
+																								<span className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+																									<span className="material-icons-round text-slate-400" style={{ fontSize: 16 }}>image</span>
+																								</span>
+																							)}
+																							<div className="min-w-0 flex-1">
+																								<p className="text-sm text-slate-800 dark:text-slate-100 truncate">{p.nombre}</p>
+																								<p className="text-[11px] text-slate-500 dark:text-slate-400">
+																									{p.precio ? `$${Number(p.precio).toFixed(2)}` : "Sin precio"}
+																								</p>
+																							</div>
+																							<span className="material-icons-round text-slate-300 dark:text-slate-600" style={{ fontSize: 16 }}>add_circle</span>
+																						</button>
+																					);
+																				})
+																			);
+																		})()}
+																	</div>
+																</div>
+															) : (
+																<button
+																	type="button"
+																	onClick={() => {
+																		setProductPickerIndex(index);
+																		setProductSearch("");
+																	}}
+																	className="w-full flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-rose-200 dark:border-rose-900/50 py-2.5 text-xs font-medium text-rose-500 dark:text-rose-400 hover:bg-rose-50/60 dark:hover:bg-rose-950/20 hover:border-rose-300 dark:hover:border-rose-800 transition-colors"
+																>
+																	<span className="material-icons-round" style={{ fontSize: 16 }}>add_link</span>
+																	Elegir producto del catálogo
+																</button>
+															)}
+														</div>
 														</div>
 													)}
+													{block.type === "button" && (
+														<div className="space-y-3">
+															<div>
+																<label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+																	Texto del botón
+																</label>
+																<input
+																	type="text"
+																	className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+																	value={block.label}
+																	onChange={(e) =>
+																		updateBlock(index, (b) => ({
+																			...(b as any),
+																			label: e.target.value,
+																		}))
+																	}
+																	placeholder="Ej. Comprar ahora, Cotizar por WhatsApp..."
+																/>
+															</div>
+															<div>
+																<label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+																	Acción al hacer clic
+																</label>
+																<div className="grid grid-cols-2 gap-2">
+																	<button
+																		type="button"
+																		onClick={() =>
+																			updateBlock(index, (b) => ({
+																				...(b as any),
+																				action: "whatsapp",
+																			}))
+																		}
+																		className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+																			block.action !== "link"
+																				? "bg-emerald-600 border-emerald-600 text-white"
+																				: "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400"
+																		}`}
+																	>
+																		<span className="material-icons-round" style={{ fontSize: 15 }}>chat</span>
+																		WhatsApp
+																	</button>
+																	<button
+																		type="button"
+																		onClick={() =>
+																			updateBlock(index, (b) => ({
+																				...(b as any),
+																				action: "link",
+																			}))
+																		}
+																		className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+																			block.action === "link"
+																				? "bg-sky-600 border-sky-600 text-white"
+																				: "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-400"
+																		}`}
+																	>
+																		<span className="material-icons-round" style={{ fontSize: 15 }}>link</span>
+																		Página web
+																	</button>
+																</div>
+															</div>
+															{block.action !== "link" ? (
+																<div className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/40 p-3 space-y-2">
+																	<div>
+																		<label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+																			Número de WhatsApp
+																		</label>
+																		<input
+																			type="tel"
+																			className="w-full px-3 py-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 text-sm"
+																			value={block.whatsappPhone || ""}
+																			onChange={(e) =>
+																				updateBlock(index, (b) => ({
+																					...(b as any),
+																					whatsappPhone: e.target.value,
+																				}))
+																			}
+																			placeholder="593987654321 (con código de país, sin +)"
+																		/>
+																		<p className="text-[10px] text-slate-400 mt-1">
+																			Ej. 593 + tu número. Se abrirá wa.me con este chat.
+																		</p>
+																	</div>
+																	<div>
+																		<label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+																			Mensaje pre-llenado
+																		</label>
+																		<textarea
+																			className="w-full px-3 py-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 text-sm min-h-[60px]"
+																			value={block.whatsappMessage || ""}
+																			onChange={(e) =>
+																				updateBlock(index, (b) => ({
+																					...(b as any),
+																					whatsappMessage: e.target.value,
+																				}))
+																			}
+																			placeholder="Hola, me interesa este producto..."
+																		/>
+																	</div>
+																</div>
+															) : (
+																<div className="rounded-lg bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-900/40 p-3 space-y-2">
+																	<div>
+																		<label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+																			Enlace de destino
+																		</label>
+																		<input
+																			type="url"
+																			className="w-full px-3 py-2 rounded-lg border border-sky-200 dark:border-sky-900/60 bg-white dark:bg-slate-900 text-sm"
+																			value={block.url || ""}
+																			onChange={(e) =>
+																				updateBlock(index, (b) => ({
+																					...(b as any),
+																					url: e.target.value,
+																				}))
+																			}
+																			placeholder="https://www.calidoflower.com/productos"
+																		/>
+																		<p className="text-[10px] text-slate-400 mt-1">
+																			Se abrirá en una pestaña nueva. El texto del botón es el "nombre" visible.
+																		</p>
+																	</div>
+																</div>
+															)}
+															<div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
+																<div>
+																	<label className="block mb-1">Color texto</label>
+																	<input
+																		type="color"
+																		className="w-full h-8 rounded cursor-pointer bg-transparent"
+																		value={block.style?.color || "#ffffff"}
+																		onChange={(e) => updateBlockStyle(index, "color", e.target.value)}
+																	/>
+																</div>
+																<div>
+																	<label className="block mb-1">Color fondo</label>
+																	<input
+																		type="color"
+																		className="w-full h-8 rounded cursor-pointer bg-transparent"
+																		value={block.style?.backgroundColor || "#e11d48"}
+																		onChange={(e) =>
+																			updateBlockStyle(index, "backgroundColor", e.target.value)
+																		}
+																	/>
+																</div>
+																<div>
+																	<label className="block mb-1">Tamaño texto</label>
+																	<input
+																		type="text"
+																		className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+																		placeholder="p.ej. 15px"
+																		value={block.style?.fontSize || ""}
+																		onChange={(e) => updateBlockStyle(index, "fontSize", e.target.value)}
+																	/>
+																</div>
+																<div>
+																	<label className="block mb-1">Bordes redondeados</label>
+																	<input
+																		type="text"
+																		className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+																		placeholder="p.ej. 999px"
+																		value={block.style?.borderRadius || ""}
+																		onChange={(e) =>
+																			updateBlockStyle(index, "borderRadius", e.target.value)
+																		}
+																	/>
+																</div>
+																<div>
+																	<label className="block mb-1">Padding horizontal</label>
+																	<input
+																		type="text"
+																		className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+																		placeholder="p.ej. 28px"
+																		value={block.style?.paddingInline || ""}
+																		onChange={(e) =>
+																			updateBlockStyle(index, "paddingInline", e.target.value)
+																		}
+																	/>
+																</div>
+																<div>
+																	<label className="block mb-1">Padding vertical</label>
+																	<input
+																		type="text"
+																		className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+																		placeholder="p.ej. 12px"
+																		value={block.style?.paddingBlock || ""}
+																		onChange={(e) =>
+																			updateBlockStyle(index, "paddingBlock", e.target.value)
+																		}
+																	/>
+																</div>
+															</div>
+														</div>
+													)}
+						
 												</div>
 											))
 										) : (

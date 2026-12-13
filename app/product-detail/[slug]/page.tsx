@@ -5,6 +5,7 @@ import {
   obtenerProductosPorSubsubcategoria,
 } from "../../lib/productos-db";
 import { generateSlug } from "../../lib/slug-utils";
+import { obtenerCategorias } from "../../lib/categorias-db";
 import ProductDetailClient from "./ProductDetailClient";
 
 // Mismo ISR que el layout: la página se regenera cada hora
@@ -31,12 +32,24 @@ export default async function ProductDetailPage({
 
   let producto: any = null;
   let relacionados: any[] | null = null;
+  let categoriaNombre: string | null = null;
   try {
     const productos = await obtenerProductos();
     producto = productos.find((p: any) => {
       const productSlug = p.slug || generateSlug(p.nombre || "");
       return productSlug === slug || p.id === slug;
     }) || null;
+
+    // Nombre legible de la categoría para alt/SEO en el cliente
+    if (producto?.categoria) {
+      try {
+        const cats = await obtenerCategorias();
+        const cat = (cats || []).find(
+          (c: any) => String(c?.id) === String(producto.categoria)
+        );
+        categoriaNombre = cat?.nombre?.trim() || null;
+      } catch {}
+    }
 
     // Productos relacionados (misma prioridad que el cliente: subsub → sub → categoría)
     if (producto?.id) {
@@ -50,6 +63,7 @@ export default async function ProductDetailPage({
     <ProductDetailClient
       initialProducto={producto ? sanitizeForRsc(producto) : null}
       initialRelacionados={relacionados ? relacionados.map(sanitizeForRsc) : null}
+      initialCategoriaNombre={categoriaNombre}
     />
   );
 }

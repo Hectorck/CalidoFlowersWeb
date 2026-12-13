@@ -166,6 +166,50 @@ export default function HomeClient({
           </div>
         )}
 
+        {/* Bloque de contenido SEO: texto indexable sobre el negocio, ubicación y servicios */}
+        <section className="px-4 sm:px-6 py-12" aria-label="Sobre Cálido Flower">
+          <div className="max-w-3xl mx-auto text-center space-y-4">
+            <h2
+              className="text-xl sm:text-2xl font-semibold"
+              style={{ color: "var(--text)" }}
+            >
+              Florería y regalos personalizados en Guayaquil
+            </h2>
+            <p
+              className="text-sm sm:text-base leading-relaxed"
+              style={{ color: "var(--textSecondary, #7a6e66)" }}
+            >
+              Cálido Flower es una florería ubicada en Urdesa, Guayaquil, especializada en
+              arreglos florales personalizados, ramos de rosas y hortensias, centros de mesa
+              y decoraciones para eventos. Elaboramos flores para cumpleaños, aniversarios,
+              bodas, graduaciones y fechas especiales, además de globos personalizados y
+              regalos para ocasiones como San Valentín, el Día de la Madre y Navidad.
+            </p>
+            <p
+              className="text-sm sm:text-base leading-relaxed"
+              style={{ color: "var(--textSecondary, #7a6e66)" }}
+            >
+              Realizamos entrega de flores a domicilio en Guayaquil y todo el Ecuador, con
+              envíos el mismo día para urgencias. Explora nuestro{" "}
+              <a href="/productos" className="underline" style={{ color: "var(--primary)" }}>
+                catálogo de flores y regalos
+              </a>{" "}
+              o conoce las{" "}
+              <a
+                href="/products-by-category"
+                className="underline"
+                style={{ color: "var(--primary)" }}
+              >
+                categorías de arreglos florales
+              </a>
+              . También puedes visitarnos en nuestro{" "}
+              <a href="/contactanos" className="underline" style={{ color: "var(--primary)" }}>
+                local en Urdesa
+              </a>{" "}
+              o escribirnos por WhatsApp para pedir tu arreglo favorito.
+            </p>
+          </div>
+        </section>
       </main>
     </>
   );

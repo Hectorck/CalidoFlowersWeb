@@ -391,6 +391,19 @@ function ProductoCard({
   const slug = producto.slug || (producto.nombre ? generateSlug(producto.nombre) : producto.id);
   const detailUrl = `${inAdmin ? "/admin" : ""}/product-detail/${slug}`;
 
+  // Descripción corta para contexto semántico (SEO) — sin markdown ni nombre duplicado
+  const descText = (() => {
+    const raw = (producto.descripcion || "")
+      .replace(/[#*_`>\[\]()]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!raw) return "";
+    const escaped = (producto.nombre || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const sinNombre = raw.replace(new RegExp(`^${escaped}\\s*[—–-]\\s*`, "i"), "");
+    const text = sinNombre || raw;
+    return text.length > 95 ? text.slice(0, 95).replace(/\s+\S*$/, "") + "…" : text;
+  })();
+
   const imageSrc = imgFailed ? "/logoME.png" : producto.imagenes?.[0] || "/no-image.png";
 
   const saveScroll = () => {
@@ -528,6 +541,7 @@ function ProductoCard({
           {/* ── INFO ── */}
           <div className="pc-info">
             <p className="pc-name">{producto.nombre}</p>
+            {descText && <span className="sr-only">{descText}</span>}
 
             <div className="pc-prices">
               {hasDiscount && (
