@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import InfoSlider from "./InfoSlider";
@@ -183,6 +184,16 @@ export const Navbar = () => {
   const [categorias, setCategorias] = useState<any[]>([]);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Bloquear el scroll del body mientras el drawer móvil está abierto
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     // Solo cargar productos para búsqueda en desktop y no en WebViews
@@ -666,7 +677,9 @@ export const Navbar = () => {
       </nav>
 
       {/* ══════════════════ MOBILE DRAWER ══════════════════ */}
-      {mobileOpen && (
+      {/* Portal a document.body: garantiza que `fixed` sea relativo al viewport
+          sin importar transforms/filters de ancestros (rompen position:fixed) */}
+      {mobileOpen && mounted && createPortal(
         <div
           className="fixed inset-0 bg-black/30 backdrop-blur-sm mb-12"
           style={{ zIndex: 9999 }}
@@ -826,7 +839,8 @@ export const Navbar = () => {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
