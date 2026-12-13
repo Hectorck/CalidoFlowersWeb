@@ -87,8 +87,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
     return {
       title: blog.title,
-      description: description,
-      keywords: ["blog", "artículo", "Calido Flower", "flores", "regalos"],
+      description,
       openGraph: {
         type: "article",
         url: `${SITE_URL}/blogs/${slug}`,

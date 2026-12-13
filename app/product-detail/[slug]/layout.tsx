@@ -146,7 +146,12 @@ function buildMetaDescription(
     desc && !isTemplateDescription(desc, producto.nombre) ? desc : "";
 
   if (realDesc) {
-    return truncateMeta(`${lead}. ${realDesc}`);
+    // Evitar nombre duplicado: si la descripción empieza con el nombre, quitarlo
+    const descSinNombre = realDesc.replace(
+      new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[—–-]\\s*`, "i"),
+      ""
+    );
+    return truncateMeta(`${lead}. ${descSinNombre || realDesc}`);
   }
   return truncateMeta(
     `${lead}. Compra online en Cálido Flower con envío a todo el Ecuador.`
@@ -188,20 +193,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const imagenesAbsolutas = imagenes.map(toAbsoluteUrl);
     const primeraImagen = imagenesAbsolutas[0] || `${SITE_URL}/default-product-image.jpg`;
 
-    // Construir keywords basadas en categorías
-    const keywords = [
-      nombre.toLowerCase(),
-      categoriaNombre?.toLowerCase(),
-      producto.subcategoria?.toLowerCase(),
-      "tienda",
-      "comprar online",
-      "ecuador",
-    ].filter(Boolean);
-
     return {
       title: `${nombre}${precioFormatted ? ` - ${precioFormatted}` : ""} | ${categoriaNombre || "Florería"} en Guayaquil`,
       description: metaDescription,
-      keywords: keywords,
       robots: {
         index: true,
         follow: true,

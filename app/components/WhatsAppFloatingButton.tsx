@@ -3,11 +3,13 @@
 import React from "react";
 
 interface WhatsAppFloatingButtonProps {
-  phoneNumber: string;
+  phoneNumber?: string;
   message?: string;
 }
 
-const WhatsAppFloatingButton: React.FC<WhatsAppFloatingButtonProps> = ({ phoneNumber, message = "Hola, quiero información" }) => {
+const DEFAULT_PHONE = "5930979025033";
+
+const WhatsAppFloatingButton: React.FC<WhatsAppFloatingButtonProps> = ({ phoneNumber = DEFAULT_PHONE, message = "Hola, quiero información" }) => {
   const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodeURIComponent(message)}`;
 
   return (
