@@ -166,8 +166,22 @@ export default function HomeClient({
           </div>
         )}
 
-        {/* Bloque de contenido SEO: texto indexable sobre el negocio, ubicación y servicios */}
-        <section className="px-4 sm:px-6 py-12" aria-label="Sobre Cálido Flower">
+        {/* Bloque de contenido SEO: texto indexable sobre el negocio, ubicación y servicios - oculto visualmente pero accesible para SEO */}
+        <section
+          className="px-4 sm:px-6 py-12"
+          aria-label="Sobre Cálido Flower"
+          style={{
+            position: "absolute",
+            width: "1px",
+            height: "1px",
+            padding: "0",
+            margin: "-1px",
+            overflow: "hidden",
+            clip: "rect(0, 0, 0, 0)",
+            whiteSpace: "nowrap",
+            borderWidth: "0"
+          }}
+        >
           <div className="max-w-3xl mx-auto text-center space-y-4">
             <h2
               className="text-xl sm:text-2xl font-semibold"

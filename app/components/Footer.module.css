@@ -1,4 +1,10 @@
-.pdxFooter {
+/* ─────────────────────────────────────────────
+   Footer — Cálido Flower
+   IMPORTANTE: el footer NO lleva z-index negativo. Con z-index: -1 queda
+   detrás del contenido de la página y los clics no le llegan.
+   ───────────────────────────────────────────── */
+
+.footer {
   /* Crema con un toque rosa; la tinta oscura queda solo para textos */
   background: color-mix(in srgb, var(--primary) 30%, var(--background));
   color: var(--foreground);
@@ -6,11 +12,10 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  z-index: -1;
 }
 
 /* Textura floral acuarela de fondo (guardar en /public/textures/calido-floral.jpg) */
-.pdxFooter::before {
+.footer::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -22,7 +27,7 @@
   pointer-events: none;
 }
 
-.ftGlowLeft {
+.glowLeft {
   position: absolute;
   top: -80px;
   left: -120px;
@@ -35,9 +40,10 @@
     transparent 70%
   );
   pointer-events: none;
+  z-index: 0;
 }
 
-.ftGlowRight {
+.glowRight {
   position: absolute;
   bottom: -60px;
   right: -80px;
@@ -50,168 +56,286 @@
     transparent 70%
   );
   pointer-events: none;
+  z-index: 0;
 }
 
-.ftMain {
+.inner {
   position: relative;
   z-index: 1;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 52px 32px 36px;
+  padding: 56px 32px 0;
 }
 
-.ftMainLogged {
-  /* No changes needed for logged state */
+/* ───────── CTA ───────── */
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px 36px;
+  margin-bottom: 52px;
+  border-radius: 28px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--background) 72%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--foreground) 35%, transparent);
 }
 
-@media (max-width: 900px) {
-  .ftMain {
-    padding: 36px 20px 24px;
-  }
+.ctaCopy {
+  min-width: 0;
 }
 
-@media (max-width: 560px) {
-  .ftMain {
-    padding: 28px 18px 20px;
-  }
+.ctaEyebrow {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--textSecondary);
 }
 
-.ftBrandImg {
-  height: 54px;
-  width: auto;
+.ctaTitle {
+  margin: 0 0 6px;
+  font-family: var(--font-heading-family), serif;
+  font-style: var(--font-heading-style);
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  line-height: 1.2;
+  color: var(--foreground);
+}
+
+.ctaText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--textSecondary);
+}
+
+.ctaButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ctaButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+
+.ctaButton:active {
+  transform: translateY(0);
+}
+
+/* ───────── Grid ───────── */
+.grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 1.3fr;
+  gap: 44px;
+  padding-bottom: 44px;
+}
+
+.brandCol,
+.col {
+  min-width: 0;
+}
+
+/* Marca: "Cálido" con "FLOWER" pequeño y espaciado, como el logotipo */
+.brandMark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
   margin-bottom: 14px;
-  /* El logo oscuro se ve bien sobre fondo claro: sin invertir */
-  filter: none;
-  opacity: 1;
-  display: block;
 }
 
-.ftBrandDesc {
+.brandName {
+  font-family: var(--font-heading-family), serif;
+  font-style: var(--font-heading-style);
+  font-size: 2rem;
+  letter-spacing: 0.01em;
+  color: var(--foreground);
+}
+
+.brandSub {
+  margin-top: 4px;
+  padding-left: 0.38em;
+  font-size: 0.62rem;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--textSecondary);
+}
+
+.brandTagline {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.brandDesc {
+  margin: 0 0 20px;
+  max-width: 280px;
   font-size: 13px;
   line-height: 1.75;
-  color: var(--foreground);
-  max-width: 210px;
-  font-family: var(--font-body-family);
-  font-style: var(--font-body-style);
-  font-weight: var(--font-body-weight);
+  color: var(--textSecondary);
+}
+
+/* ───────── Redes ───────── */
+.socials {
+  display: flex;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
   margin: 0;
 }
 
-.ftColLabel {
-  font-family: var(--font-heading-family);
+.socialLink {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--primaryHover);
+  color: var(--foreground);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+  transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.socialLink:hover {
+  background: var(--primary);
+  transform: translateY(-2px);
+}
+
+/* ───────── Columnas ───────── */
+.colLabel {
+  display: block;
+  margin-bottom: 18px;
+  font-family: var(--font-heading-family), serif;
   font-style: var(--font-heading-style);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: var(--font-body-weight-bold);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--textSecondary);
-  margin-bottom: 18px;
-  display: block;
 }
 
-.ftLinks {
+.links {
   list-style: none;
   padding: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 4px;
 }
 
-.ftLinks a {
-  font-size: 13.5px;
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
   color: var(--foreground);
   text-decoration: none;
-  font-family: var(--font-body-family);
+  font-family: var(--font-body-family), sans-serif;
   font-style: var(--font-body-style);
   font-weight: var(--font-body-weight);
-  transition: color 0.18s;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  transition: color 0.18s ease, transform 0.18s ease;
 }
 
-.ftLinks a:hover {
+.link:hover {
   color: var(--textSecondary);
+  transform: translateX(3px);
 }
 
-.ftDot {
+.linkDot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--primaryHover);
   flex-shrink: 0;
-  transition: background 0.18s;
+  transition: background 0.18s ease;
 }
 
-.ftLinks a:hover .ftDot {
+.link:hover .linkDot {
   background: var(--secondaryHover);
 }
 
-.ftContactItem {
+/* ───────── Contacto ───────── */
+.contactList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-bottom: 14px;
+  gap: 10px;
 }
 
-.ftContactLabel {
+.contactItem {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  text-decoration: none;
+  color: var(--foreground);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.contactItem:hover {
+  background: color-mix(in srgb, var(--background) 70%, transparent);
+  border-color: var(--border);
+}
+
+.contactIcon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--secondary) 40%, var(--background));
+  color: var(--foreground);
+}
+
+.contactText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.contactLabel {
   font-size: 10px;
-  font-family: var(--font-heading-family);
-  font-style: var(--font-heading-style);
   font-weight: var(--font-body-weight-bold);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--textSecondary);
 }
 
-.ftContactVal {
+.contactValue {
   font-size: 13.5px;
   color: var(--foreground);
-  font-family: var(--font-body-family);
-  font-style: var(--font-body-style);
-  font-weight: var(--font-body-weight);
-  text-decoration: none;
-  transition: color 0.18s;
+  overflow-wrap: anywhere;
 }
 
-a.ftContactVal:hover {
-  color: var(--textSecondary);
-}
-
-.ftMapWrap {
-  margin-top: 4px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  height: 160px;
-}
-
-.ftMapWrap iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-
-.ftMapInlineWrap {
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  height: 160px;
-  margin-top: 16px;
-}
-
-.ftMapInlineWrap iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  /* Mapa suave y cálido en vez del filtro oscuro azulado */
-  filter: saturate(0.6) sepia(0.15);
-}
-
-.ftDivider {
-  position: relative;
-  z-index: 1;
+/* ───────── Divisor y copyright ───────── */
+.divider {
   height: 1px;
   background: linear-gradient(
     90deg,
@@ -220,118 +344,43 @@ a.ftContactVal:hover {
     var(--border) 70%,
     transparent
   );
-  margin: 0 32px;
 }
 
-.ftBottom {
-  position: relative;
-  z-index: 1;
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 20px 32px 0;
+.bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
+  padding: 20px 0 calc(26px + env(safe-area-inset-bottom, 0px));
 }
 
-.ftCopyRow {
-  position: relative;
-  z-index: 1;
-  max-width: 1100px;
-  margin-top: 10px;
-  margin-bottom: 10px;
-  padding: 14px 32px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-}
-
-@media (max-width: 560px) {
-  .ftBottom {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 18px 18px 0;
-  }
-
-  .ftDivider {
-    margin: 0 18px;
-  }
-
-  .ftCopyRow {
-    padding: 14px 18px 20px;
-    flex-direction: column;
-    align-items: flex-start;
-    margin-top: 60px;
-    margin-bottom: 70px;
-  }
-}
-
-.ftSocials {
-  display: flex;
-  gap: 10px;
-  list-style: none;
-  padding: 0;
+.copyText {
   margin: 0;
-}
-
-.ftSocials a {
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  border: 1px solid var(--primaryHover);
-  color: var(--foreground);
-  text-decoration: none;
-  transition: all 0.18s;
-  background: color-mix(in srgb, var(--background) 60%, transparent);
-}
-
-.ftSocials a:hover {
-  border-color: var(--primaryHover);
-  color: var(--foreground);
-  background: var(--primary);
-}
-
-.ftPaymentsImg {
-  height: 22px;
-  width: auto;
-  opacity: 0.8;
-  /* Íconos de pago en su color original o tinta, sin invertir a blanco */
-  filter: none;
-}
-
-.ftCopyText {
   font-size: 11.5px;
   color: var(--textSecondary);
-  margin: 0;
 }
 
-.ftCopyRight {
+.bottomRight {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
-.ftBadge {
+.badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  background: color-mix(in srgb, var(--secondary) 30%, var(--background));
-  border: 1px solid var(--border);
+  gap: 6px;
+  padding: 3px 12px;
   border-radius: 20px;
-  padding: 2px 10px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--secondary) 30%, var(--background));
   font-size: 10.5px;
   color: var(--foreground);
 }
 
-.ftBadgeDot {
+.badgeDot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -339,75 +388,95 @@ a.ftContactVal:hover {
   flex-shrink: 0;
 }
 
-.ftDevLink {
-  font-size: 11.5px;
-  color: var(--foreground);
-  text-decoration: none;
-  transition: color 0.18s;
-}
-
-.ftDevLink:hover {
-  color: var(--textSecondary);
-}
-
-.ftLegalWrap {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-.ftLegalRow {
-  display: flex;
-  flex-direction: row;
+.devLink {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  text-align: center;
-  font-size: 14px;
-  line-height: 1.6;
+  min-height: 32px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--primaryHover);
+  text-underline-offset: 4px;
+  transition: color 0.18s ease;
+}
+
+.devLink:hover {
   color: var(--textSecondary);
 }
 
-.ftLegalBrand {
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--foreground);
+/* ───────── Accesibilidad ───────── */
+.ctaButton:focus-visible,
+.socialLink:focus-visible,
+.link:focus-visible,
+.contactItem:focus-visible,
+.devLink:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
 }
 
-.ftLegalSeparator {
-  color: var(--border);
-}
+/* ───────── Responsive ───────── */
+@media (max-width: 900px) {
+  .inner {
+    padding: 40px 20px 0;
+  }
 
-.ftLegalLink {
-  color: var(--textSecondary);
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
+  .cta {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 26px 24px;
+    margin-bottom: 40px;
+  }
 
-.ftLegalLink:hover {
-  color: var(--foreground);
-}
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 28px;
+  }
 
-.ftContactLogged {
-  display: flex;
-  flex-direction: row;
-  gap: 32px;
-  flex-wrap: wrap;
+  .brandCol {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 560px) {
-  .ftContactLogged {
+  .inner {
+    padding: 32px 18px 0;
+  }
+
+  .cta {
+    border-radius: 22px;
+  }
+
+  .ctaButton {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding-bottom: 32px;
+  }
+
+  .bottom {
     flex-direction: column;
-    gap: 0;
+    align-items: flex-start;
+    /* Espacio para el botón flotante de WhatsApp y la barra inferior */
+    padding-bottom: calc(35px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctaButton,
+  .socialLink,
+  .link,
+  .contactItem {
+    transition: none;
   }
 
-  .ftLegalRow {
-    gap: 8px 14px;
-    font-size: 13px;
-  }
-
-  .ftLegalSeparator {
-    display: none;
+  .ctaButton:hover,
+  .socialLink:hover,
+  .link:hover {
+    transform: none;
   }
 }
