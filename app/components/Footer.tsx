@@ -217,7 +217,7 @@ const Footer: React.FC = () => {
               <span itemScope itemType="https://schema.org/Organization">
                 <a
                   itemProp="url"
-                  href="https://nexel-ec.vercel.app/proyectos/pagina-web-calido-flower"
+                  href="https://www.nexelworks.com/proyectos/pagina-web-calido-flower"
                   target="_blank"
                   rel="noopener noreferrer"
                   className={styles.devLink}
