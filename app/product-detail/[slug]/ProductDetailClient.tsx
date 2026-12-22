@@ -807,7 +807,7 @@ function ProductDetailContent({
     const d = (producto.descripcion || "").trim();
     if (!d) return "";
     if (
-      d.includes("Compras en todo el Ecuador, con envío a todas las regiones del país.") &&
+      d.includes("Consultar el precio.") &&
       d.length < 160
     ) {
       return "";
@@ -965,8 +965,8 @@ function ProductDetailContent({
               {/* Línea SEO: palabras clave comerciales de forma natural */}
               <p className="text-xs sm:text-sm text-slate-500 dark:text-white/40 mt-1.5">
                 {categoriaLabel
-                  ? `${categoriaLabel.charAt(0).toUpperCase() + categoriaLabel.slice(1)} en Guayaquil con entrega a domicilio en todo el Ecuador.`
-                  : "Entrega a domicilio en Guayaquil y todo el Ecuador."}
+                  ? `${categoriaLabel.charAt(0).toUpperCase() + categoriaLabel.slice(1)} en Guayaquil con entrega a domicilio. Consultar el precio.`
+                  : "Entrega a domicilio en Guayaquil. Consultar el precio."}
               </p>
             </div>
 

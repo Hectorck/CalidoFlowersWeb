@@ -103,7 +103,7 @@ function normalizeProducto(producto: any): any {
   
   // Generar descripción de SEO si no existe
   if (!producto.descripcion && producto.nombre) {
-    producto.descripcion = `${producto.nombre}. Compras en todo el Ecuador, con envío a todas las regiones del país.`;
+    producto.descripcion = `${producto.nombre}. Consultar el precio.`;
   }
   
   return producto;

@@ -22,7 +22,7 @@ const db = admin.firestore();
 const APPLY = process.argv.includes("--apply");
 
 const BOILERPLATE =
-  "Compras en todo el Ecuador, con envío a todas las regiones del país.";
+  "Consultar el precio.";
 
 function nombreLimpio(nombre = "") {
   return nombre

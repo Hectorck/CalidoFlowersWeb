@@ -86,7 +86,7 @@ async function getProductReviews(productId: string) {
 }
 
 const BOILERPLATE_DESC =
-  "Compras en todo el Ecuador, con envío a todas las regiones del país.";
+  "Consultar el precio.";
 
 /** Detecta la descripción plantilla autogenerada (nombre + texto de envío genérico) */
 function isTemplateDescription(
@@ -118,7 +118,7 @@ function buildDescription(
 
   // Generar descripción única basada en nombre y categoría (nombre real, no ID)
   const categoria = categoriaNombre ? ` de ${categoriaNombre.toLowerCase()}` : "";
-  return `Compra ${nombre}${categoria} en Calido Flower. Flores y regalos con envío a todo el Ecuador.`;
+  return `Compra ${nombre}${categoria} en Calido Flower. Consultar el precio.`;
 }
 
 /** Recorta texto a ~max chars sin cortar palabras (para meta descriptions ~155-160) */
@@ -154,7 +154,7 @@ function buildMetaDescription(
     return truncateMeta(`${lead}. ${descSinNombre || realDesc}`);
   }
   return truncateMeta(
-    `${lead}. Compra online en Cálido Flower con envío a todo el Ecuador.`
+    `${lead}. Consultar el precio.`
   );
 }
 
